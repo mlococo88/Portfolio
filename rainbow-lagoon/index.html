@@ -522,6 +522,8 @@ body.k-isla{ --coral:#FF5FA8 }
 .visual:has(.cgrid){width:100%}
 .turn-help{font-size:16px !important;opacity:.75;margin-top:10px !important}
 #turnSkip{margin-top:14px;font-size:18px;min-height:50px}
+.turnbtn{display:block;margin:14px auto 0;font-size:clamp(24px,4vmin,32px);min-height:70px;padding:10px 34px;animation:pulse 1.6s ease-in-out infinite}
+.turnbtn[hidden]{display:none}
 </style>
 </head>
 <body data-world="meadow">
@@ -640,7 +642,8 @@ body.k-isla{ --coral:#FF5FA8 }
     <div class="turn-tab"><span class="turn-screen">🌈</span></div>
     <h2>Turn me sideways!</h2>
     <p>Rainbow Lagoon plays best with the tablet on its side.</p>
-    <p class="turn-help">Won't turn? Check that rotation lock is off.</p>
+    <button class="btn main turnbtn" id="turnFix" hidden>↻ Turn it for me</button>
+    <p class="turn-help" id="turnHelp">Won't turn? Check that rotation lock is off.</p>
     <button class="btn alt" id="turnSkip">Play upright anyway</button>
   </div>
 </div>
@@ -2257,8 +2260,16 @@ function checkTurn(){
   document.body.classList.toggle('turn-me', show);
   if(show && !was) hush();
 }
-function lockLandscape(){
-  try{ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }catch(e){}
+const CAN_LOCK = !!(screen.orientation && screen.orientation.lock);
+// Android lets a page lock itself sideways (even with auto-rotate off) once it is full screen
+async function lockLandscape(){
+  if(!CAN_LOCK) return false;
+  const tablet = Math.min(screen.width, screen.height) >= 600;
+  try{
+    if(tablet && !document.fullscreenElement && document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen({ navigationUI:'hide' });
+  }catch(e){}
+  try{ await screen.orientation.lock('landscape'); return true; }catch(e){ return false; }
 }
 function setLayout(){
   checkTurn();
@@ -2602,6 +2613,13 @@ $('#kidBtn').onclick = () => { unlockAudio(); sfx.pop(); showPicker(); };
 applyKid();
 
 $('#turnSkip').onclick = () => { turnSkipped = true; checkTurn(); sfx.pop(); };
+$('#turnFix').hidden = !CAN_LOCK;
+if(CAN_LOCK) $('#turnHelp').textContent = "Tap the button, or turn on Auto-rotate.";
+$('#turnFix').onclick = async () => {
+  unlockAudio(); sfx.pop();
+  const ok = await lockLandscape();
+  setTimeout(() => { if(!ok || innerHeight > innerWidth) $('#turnHelp').textContent = "This tablet won't let me turn. Turn on Auto-rotate, or play upright."; checkTurn(); }, 600);
+};
 
 </script>
 </body>
