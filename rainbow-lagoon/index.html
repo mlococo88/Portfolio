@@ -461,6 +461,34 @@ body.turn-me #turn{display:grid}
 @keyframes turnit{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 .turn-card h2{margin:6px 0 4px;font-size:clamp(34px,6vmin,52px);font-weight:800}
 .turn-card p{margin:0;font-size:clamp(18px,2.8vmin,24px)}
+
+/* ---------- Claire (blue, unicorns) and Isla (pink, mermaids) ---------- */
+.t-claire, body.k-claire .char-sparkle{ --sA:#5AA9FF; --sB:#2F6BDB }
+.t-isla, body.k-isla .char-marina{ --mA:#FF6FB5; --mB:#E2559C; --mH:#FFC2E1; --mT:#FF97CF; --mL:#E0559F }
+body.k-claire{ --coral:#3D8BFF }
+body.k-isla{ --coral:#FF5FA8 }
+#kidBtn{gap:4px;padding:2px 14px 2px 4px}
+#kidBtn .char{--s:44px !important}
+#kidBtn b{font-size:clamp(17px,2.6vmin,22px)}
+#who{position:fixed;inset:0;z-index:32;display:none;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vmin,28px);padding:24px;
+  background:linear-gradient(var(--sky2),var(--sky) 55%,var(--lagoon) 55%,var(--lagoon2))}
+#who.show{display:flex}
+#who h2{margin:0;font-size:clamp(38px,7vmin,64px);font-weight:800;color:#3B2566;text-shadow:0 3px 0 #fff}
+.kids{display:flex;gap:clamp(18px,4vw,50px);flex-wrap:wrap;justify-content:center}
+.kidcard{display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:44px;padding:18px 26px 14px;min-width:clamp(220px,30vw,320px);
+  box-shadow:0 10px 0 rgba(59,37,102,.25);animation:popin .6s var(--spring) both}
+.kidcard:nth-child(2){animation-delay:.12s}
+.kidcard.claire{background:linear-gradient(#E3F0FF,#B9D8FF);border:6px solid #3D8BFF}
+.kidcard.isla{background:linear-gradient(#FFE6F3,#FFC2E1);border:6px solid #FF5FA8}
+.kidcard .char{--s:clamp(150px,30vh,240px) !important}
+.kidcard b{font-size:clamp(36px,6vmin,56px);line-height:1}
+.kidcard.claire b{color:#1F5FCC}.kidcard.isla b{color:#D63A8A}
+.kidcard small{font-size:clamp(15px,2.2vmin,19px);font-weight:700;color:#3B2566;opacity:.75}
+/* My Name */
+.namestrip{display:flex;gap:6px;background:var(--pearl);border-radius:22px;padding:4px 16px;box-shadow:var(--shadow)}
+.namestrip span{font-size:clamp(38px,7vmin,60px);font-weight:800;color:rgba(59,37,102,.25);display:inline-block;min-width:.55em;text-align:center}
+.namestrip span.cur{color:var(--coral);animation:bob 1.2s ease-in-out infinite}
+.namestrip span.on{color:#3B2566;animation:pop .5s var(--spring)}
 </style>
 </head>
 <body data-world="meadow">
@@ -468,6 +496,7 @@ body.turn-me #turn{display:grid}
 <!-- MAP -->
 <section id="map" class="screen active" aria-label="Game map">
   <div class="bar">
+    <button class="pill" id="kidBtn" aria-label="Switch player"></button>
     <h1 class="title" id="mapTitle">Rainbow Lagoon</h1>
     <button class="pill" id="bookBtn" aria-label="Sticker book">🎟️ <span id="stickerCount">0</span></button>
     <button class="pill" id="closetBtn" aria-label="Closet">👗<span class="badge" id="closetBadge" hidden></span></button>
@@ -556,7 +585,7 @@ body.turn-me #turn{display:grid}
     </div>
     <div id="backupStep" hidden>
       <h2>Save &amp; restore</h2>
-      <p>Stickers, medals, outfits and pictures are saved on this device. To keep a backup, copy this code somewhere safe, like a note or an email to yourself.</p>
+      <p>Claire's and Isla's stickers, medals, outfits and pictures are saved on this device. To keep a backup, copy this code somewhere safe, like a note or an email to yourself.</p>
       <textarea id="backupOut" readonly rows="3"></textarea>
       <div class="row"><button class="btn main" id="copyCode">Copy code</button></div>
       <p>To restore on this or another device, paste a code here:</p>
@@ -565,6 +594,11 @@ body.turn-me #turn{display:grid}
       <div class="row"><button class="btn alt" id="restoreCode">Restore</button><button class="btn alt" id="grownClose">Close</button></div>
     </div>
   </div>
+</div>
+
+<div id="who" role="dialog" aria-label="Who's playing?">
+  <h2>Who's playing?</h2>
+  <div class="kids" id="kids"></div>
 </div>
 
 <div id="turn" role="dialog" aria-label="Turn the tablet sideways">
@@ -685,6 +719,7 @@ const INTROS = {
   sizes:"Big fish, little fish! Tap the biggest one or the smallest one.",
   missing:"Look at my friends and remember them. Then one will swim away. Can you tell who is missing?",
   shadow:"Somebody is hiding in the shadows! Look at the shape, then tap the friend who makes that shadow.",
+  myname:"Let's practice writing your name! Trace each letter with your finger.",
   feelings:"Our faces show how we feel. Listen for the feeling, then tap the face that matches."
 };
 const OUTFITS = [
@@ -699,6 +734,11 @@ const OUTFITS = [
 ];
 const MEDALS = [{n:'bronze', e:'🥉', at:1}, {n:'silver', e:'🥈', at:3}, {n:'gold', e:'🥇', at:5}];
 const CHAR_NAMES = { sparkle:'Sparkle', marina:'Marina', twinkle:'Twinkle' };
+const KIDS = {
+  claire:{ name:'Claire', char:'sparkle', color:'blue' },
+  isla:  { name:'Isla',   char:'marina',  color:'pink' }
+};
+const nameLetters = n => n.split('').map((c, i) => i ? c.toLowerCase() : c.toUpperCase());
 
 /* ===== every spoken line (templates shared by the games and the voice recorder) ===== */
 const plural = (n, one, many) => n === 1 ? one : many;
@@ -752,6 +792,14 @@ const L = {
   puddleDrops: n => `Find the puddle with ${n} ${plural(n,'raindrop','raindrops')}!`,
   puddleDone:'Splish splash! You jumped in every puddle!',
   medal: m => `You earned a ${m} medal!`,
+  whoPlaying:"Who's playing today? Tap your picture!",
+  hiKid: n => `Hi ${n}! Ready to play?`,
+  praiseKid: n => [`Great job, ${n}!`, `You did it, ${n}!`, `Amazing, ${n}!`, `Way to go, ${n}!`],
+  wonKid: (n, s) => `Hurray, ${n}! You won a ${s} sticker! It's in your sticker book.`,
+  mapKid: n => `Where should we play next, ${n}?`,
+  letterKid: (l, n) => `Find the letter ${l}, like in ${n}!`,
+  nameStart: n => `Let's write ${n}!`,
+  nameDone: n => `You wrote your name, ${n}! Amazing!`,
   unlock: n => `You unlocked the ${n}! Find it in the closet.`,
   closetHi:'Welcome to the closet! Pick a friend, then tap something to wear.',
   closetPick: n => `Let's dress up ${n}!`,
@@ -795,6 +843,13 @@ function ALL_LINES(){
   OUTFITS.forEach(o => add(L.unlock(o.n)));
   Object.values(CHAR_NAMES).forEach(n => add(L.closetPick(n)));
   add(L.looking);
+  Object.values(KIDS).forEach(k => {
+    const n = k.name;
+    add(L.hiKid(n), L.praiseKid(n), L.mapKid(n), L.nameStart(n), L.nameDone(n));
+    STICKERS.forEach(s => add(L.wonKid(n, nm(s))));
+    [...new Set(n.toUpperCase().split(''))].forEach(l => add(L.letterKid(l, n), L.trace(l)));
+  });
+  add(L.whoPlaying);
   return [...out];
 }
 const normLine = t => t.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -813,14 +868,30 @@ const near = (ans, lo, hi, count) => { const set = new Set([ans]); while(set.siz
 const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const center = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r }; };
 
-let stickers = store.get('rl-stickers', []);
-let played = store.get('rl-played', {});
 let soundOn = store.get('rl-sound', true);
 let musicOn = store.get('rl-music', true);
-let plays = store.get('rl-plays', null);
-if(!plays){ plays = {}; Object.keys(played).forEach(k => { if(played[k]) plays[k] = 1; }); store.set('rl-plays', plays); }
-let wearing = store.get('rl-wear', {});
-let scenes = store.get('rl-scenes', { meadow:[], lagoon:[] });
+
+/* ===== one saved profile per girl ===== */
+const PROFILE_KEYS = ['stickers','played','plays','wear','scenes','seen-outfits'];
+// one time: copy the progress from before profiles existed to both girls, so nobody loses stickers
+if(!store.get('rl-profiles', false)){
+  const old = {}; PROFILE_KEYS.forEach(f => { old[f] = store.get('rl-' + f.replace('wear', 'wear'), null); });
+  Object.keys(KIDS).forEach(k => PROFILE_KEYS.forEach(f => { if(old[f] != null) store.set(`rl-${k}-${f}`, old[f]); }));
+  store.set('rl-profiles', true);
+}
+let kid = store.get('rl-kid', 'claire'); if(!KIDS[kid]) kid = 'claire';
+const K = f => `rl-${kid}-${f}`;
+let stickers, played, plays, wearing, scenes, seenOutfits;
+function loadProfile(){
+  stickers = store.get(K('stickers'), []); played = store.get(K('played'), {});
+  plays = store.get(K('plays'), null);
+  if(!plays){ plays = {}; Object.keys(played).forEach(g => { if(played[g]) plays[g] = 1; }); }
+  wearing = store.get(K('wear'), {}); scenes = store.get(K('scenes'), { meadow:[], lagoon:[] });
+  seenOutfits = store.get(K('seen-outfits'), []);
+}
+loadProfile();
+const kidName = () => KIDS[kid].name;
+const praise = () => Math.random() < 0.4 ? pick(L.praiseKid(kidName())) : pick(PRAISE);
 // ask the device to keep our saved data (stickers etc.) even when space runs low
 try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if(!p) navigator.storage.persist(); }); }catch(e){}
 
@@ -928,7 +999,7 @@ function stopMusic(){
 function duck(on){ if(actx && musicTimer) musicBus.gain.setTargetAtTime(on ? MUSIC_VOL * 0.3 : MUSIC_VOL, actx.currentTime, 0.12); }
 
 /* ===== narration: recorded clips, with the device voice as a backup ===== */
-const CLIPS = {"oops try again":"1695d23756","try again":"758bd36cbf","sound is on":"326dec6063","welcome to rainbow lagoon i'm twinkle the fairy unicorns live in the meadow and mermaids swim in the lagoon tap a picture on the map to play and slide the map to find even more games":"5818a4bce0","hi i'm twinkle tap a picture to play":"b705ed6202","your sticker book is empty play a game to win a sticker":"97d5807bf8","hurray you found every sticker you are a super star":"591a43a248","sparkle looks beautiful":"ec05eaaf93","you caught them all":"4f3e997991","tap things to dress up your friend":"e40d898304","you look magical":"05e6af5d10","find the matching pairs":"ee66411500","it's a match":"179f099162","not a match try again":"dc681a008d","how many pearls are in the clam":"c48b5b1540","find number 1 to start":"898a2612b4","you popped them all":"8e4652f519","look at the pattern what comes next":"061c839129","listen to the song then tap the shells to play it back":"9329e00284","listen again":"3528d8f253","oops listen again":"401b288127","you played the whole song":"868cfd41a7","remember these friends":"32f5ada0ef","who swam away":"731f514061","who makes this shadow":"af7c38f1dd","pick a puddle game":"8cd57cb9a6","splish splash you jumped in every puddle":"6c66e2d357","welcome to the closet pick a friend then tap something to wear":"3a3ca1623c","all better":"d9aa90a020","win more stickers to unlock this one":"68c39c4761","tap a sticker to put it in your picture then drag it anywhere you like":"a1431fd03b","bye bye sticker":"da7e06dac9","win stickers in the games then come back to make a picture":"cc16aa5956","where should we play next":"5dc9afc889","pick a game on the map":"3ba4444e4c","tap a picture to play slide the map to find more games":"a64bf1108c","hi i'm sparkle let's play in the meadow":"b4ef7f0f03","hi i'm marina come swim with me in the lagoon":"f3cc6ce92f","hi i'm twinkle pick any game you like":"45653d7860","great job":"c7bf17e91b","you did it":"fa53dbb38c","sparkly":"9feab8b6f9","wonderful":"51f90c38d7","yes amazing":"8c54a46caf","so smart":"f31c1227ea","super duper":"486ed61040","you got it":"6490f7ff25","splash":"326d177fc0","splish splash":"fb2ac599c7","big splash":"4fabf88905","hi i'm sparkle the unicorn i love rainbow stars listen for the color then tap the star that matches":"e7d22e846b","sparkle is hungry count all the yummy snacks together then tap the number that tells how many":"a165697cf2","sparkle is building a rainbow bridge out of words look at the picture then tap the letter that's missing":"d521f09dd3","let's build a shape castle listen for the shape then tap it":"b6fd44ff78","sparkle needs some color listen for which part to paint then tap the paint with the right color":"c10d905874","it's unicorn says listen for the balloon color and the fancy thing sparkle is wearing then tap the one that matches":"074c968b85","rhyme time rhyming words sound the same at the end like cat and hat tap the picture that rhymes":"355968fc90","rainbow dash stars are falling from the sky tap the star with the number i say":"354f9f3fc7","puddle splash sparkle loves jumping in rainy puddles first pick a puddle game then help sparkle hop into the puddle with the right answer":"69030cba15","let's trace letters and numbers use your finger to color over the dotted shape":"f668db5f32","dress up time tap the fancy things to put them on tap all done when you're finished":"f5f359cdd1","time for magic match tap two cards to flip them over can you find the pictures that match":"2b5632670b","hi i'm marina the mermaid letters are hiding on my seashells listen carefully then tap the letter you hear":"b41908c446","my clam is full of shiny pearls tap each pearl to count it then tap the number that tells how many":"2aa661f60d","my bubbles are full of pictures listen for the letter then pop the picture that starts with it":"0896c69492","pop the bubbles in order start with number 1 then 2 then 3 all the way to 10":"9152e4f151","i found treasure chests look at the sparkly gems then tap the chest i ask for":"8ad32c694a","patterns repeat over and over look at the pattern then tap what comes next":"803229604b","some animals live in the sea and some live on land tap where each animal lives":"3afc849577","help me swim through the maze to find my friend tap the arrows or tap the square right next to me":"e38f5b724a","my seashells can sing listen to the song then tap the shells in the same order":"b7c507fe93","big fish little fish tap the biggest one or the smallest one":"723a8b6a5f","look at my friends and remember them then one will swim away can you tell who is missing":"98fc5824f7","somebody is hiding in the shadows look at the shape then tap the friend who makes that shadow":"d22af7fef0","our faces show how we feel listen for the feeling then tap the face that matches":"393b4b0a3b","your sticker book you have 1 sticker":"3c07fd5129","your sticker book you have 2 stickers":"9e297a71b2","your sticker book you have 3 stickers":"f385e7c310","your sticker book you have 4 stickers":"bfd7c84162","your sticker book you have 5 stickers":"9db92e159c","your sticker book you have 6 stickers":"91f0454666","your sticker book you have 7 stickers":"ca5ac40426","your sticker book you have 8 stickers":"2d6b3268f9","your sticker book you have 9 stickers":"72500826fb","your sticker book you have 10 stickers":"15d57c0f8c","your sticker book you have 11 stickers":"8f5bba2b97","your sticker book you have 12 stickers":"6f25481282","your sticker book you have 13 stickers":"f01888297b","your sticker book you have 14 stickers":"71a845ad80","your sticker book you have 15 stickers":"6755aa7418","your sticker book you have 16 stickers":"9ab46a6345","your sticker book you have 17 stickers":"f4e65c8c72","your sticker book you have 18 stickers":"a785c90ced","your sticker book you have 19 stickers":"53e9240add","your sticker book you have 20 stickers":"911134490c","your sticker book you have 21 stickers":"9a1c5e15bf","your sticker book you have 22 stickers":"3fd893cd8f","your sticker book you have 23 stickers":"a56e2ae9d2","your sticker book you have 24 stickers":"b4c7034516","your sticker book you have 25 stickers":"fb226fc7bf","hurray you won a unicorn sticker it's in your sticker book":"e9a7f65a28","hurray you won a mermaid sticker it's in your sticker book":"369438755e","hurray you won a rainbow sticker it's in your sticker book":"f5d52d3cde","hurray you won a dolphin sticker it's in your sticker book":"2b3a942054","hurray you won a octopus sticker it's in your sticker book":"0381c634b3","hurray you won a crab sticker it's in your sticker book":"adaa18a0ee","hurray you won a fish sticker it's in your sticker book":"55c1ff608c","hurray you won a star sticker it's in your sticker book":"6135466702","hurray you won a seashell sticker it's in your sticker book":"6dab52eb79","hurray you won a butterfly sticker it's in your sticker book":"774d436ea5","hurray you won a flower sticker it's in your sticker book":"8a4b4a0592","hurray you won a lollipop sticker it's in your sticker book":"f9cae9cf5b","hurray you won a crown sticker it's in your sticker book":"603b1f47b2","hurray you won a magic ball sticker it's in your sticker book":"dcc0eafb30","hurray you won a whale sticker it's in your sticker book":"1acd57fe38","hurray you won a flamingo sticker it's in your sticker book":"1855aa9069","hurray you won a ice cream sticker it's in your sticker book":"fd0612c000","hurray you won a balloon sticker it's in your sticker book":"a6498f4392","hurray you won a cupcake sticker it's in your sticker book":"096b2b4282","hurray you won a swan sticker it's in your sticker book":"8ad007dd4d","hurray you won a ladybug sticker it's in your sticker book":"dcacda0423","hurray you won a moon sticker it's in your sticker book":"4822afab99","hurray you won a watermelon sticker it's in your sticker book":"9b5cffce8e","hurray you won a seal sticker it's in your sticker book":"ac34d8549a","hurray you won a umbrella sticker it's in your sticker book":"9ce79b093b","1":"356a192b79","hop in the puddle with number 1":"e319fd7c72","2":"da4b9237ba","hop in the puddle with number 2":"a86b346926","3":"77de68daec","hop in the puddle with number 3":"ca8a374e1a","4":"1b64538924","hop in the puddle with number 4":"8dc488c1b6","5":"ac3478d69a","hop in the puddle with number 5":"183143706d","6":"c1dfd96eea","hop in the puddle with number 6":"0ef56e59b5","7":"902ba3cda1","hop in the puddle with number 7":"c9f3038c8c","8":"fe5dbbcea5","hop in the puddle with number 8":"283c0694ae","9":"0ade7c2cf9","hop in the puddle with number 9":"4dc4838f84","10":"b1d5781111","hop in the puddle with number 10":"d0f4e7a471","11":"17ba079149","hop in the puddle with number 11":"642e926885","12":"7b52009b64","hop in the puddle with number 12":"db78f1a653","13":"bd307a3ec3","hop in the puddle with number 13":"8718ee7fb0","14":"fa35e19212","hop in the puddle with number 14":"5b8780cd40","15":"f1abd67035","hop in the puddle with number 15":"480195ea2c","16":"1574bddb75","hop in the puddle with number 16":"df2791299c","17":"0716d9708d","hop in the puddle with number 17":"780be849fc","18":"9e6a55b6b4","hop in the puddle with number 18":"a6a70ca1a5","19":"b3f0c7f6bb","hop in the puddle with number 19":"479dafdd75","20":"91032ad7bb","hop in the puddle with number 20":"a2bda56825","tap the red star":"c1aa64cf88","oops find the red paint":"856e5e885e","paint the mane red":"5f8a2d185d","paint the horn red":"e2b173debd","paint the tail red":"ce42f7eb1d","paint the body red":"a651ca1b52","tap the orange star":"ab10c62f49","oops find the orange paint":"f26c683977","paint the mane orange":"07320235eb","paint the horn orange":"cd09903437","paint the tail orange":"41af3e6ede","paint the body orange":"a9b013cea4","tap the yellow star":"dd520d80d8","oops find the yellow paint":"e5c6ffe6ec","paint the mane yellow":"e79fb79632","paint the horn yellow":"cd0710449a","paint the tail yellow":"f51f5821ae","paint the body yellow":"9f6ccf2f36","tap the green star":"870d672047","oops find the green paint":"09af55a966","paint the mane green":"8557bf1a84","paint the horn green":"310a4c9224","paint the tail green":"2c16c7cdeb","paint the body green":"34728e5605","tap the blue star":"2f326cdad1","oops find the blue paint":"fcffe2c1b7","paint the mane blue":"63bbfad07e","paint the horn blue":"d5539ca33b","paint the tail blue":"9764165890","paint the body blue":"d5e8dbe6f0","tap the purple star":"c0c65a3a89","oops find the purple paint":"e9331302e4","paint the mane purple":"62db8e932b","paint the horn purple":"c09fb8952b","paint the tail purple":"d81184ccef","paint the body purple":"f99aae316f","tap the pink star":"5c8cb86475","oops find the pink paint":"613dc43747","paint the mane pink":"efa8b150ed","paint the horn pink":"96b39e216c","paint the tail pink":"450a7204ff","paint the body pink":"1a07598e81","sparkle has 1 apple you give her 1 more how many now":"a962a0a49c","sparkle has 1 cupcake you give her 1 more how many now":"aff418ca9d","sparkle has 1 strawberry you give her 1 more how many now":"052f0058a0","sparkle has 1 apple you give her 2 more how many now":"1a03dd56a2","sparkle has 1 cupcake you give her 2 more how many now":"118a7b8aeb","sparkle has 1 strawberry you give her 2 more how many now":"16da1f8c26","sparkle has 1 apple you give her 3 more how many now":"6648da3525","sparkle has 1 cupcake you give her 3 more how many now":"8eff94ab05","sparkle has 1 strawberry you give her 3 more how many now":"fe10784cf9","sparkle has 1 apple you give her 4 more how many now":"1211fc29e0","sparkle has 1 cupcake you give her 4 more how many now":"d913f7af8f","sparkle has 1 strawberry you give her 4 more how many now":"71bc539191","sparkle has 2 apples you give her 1 more how many now":"d99cd641d2","sparkle has 2 cupcakes you give her 1 more how many now":"c059652d53","sparkle has 2 strawberries you give her 1 more how many now":"f19cb69bdb","sparkle has 2 apples you give her 2 more how many now":"d27ac39e23","sparkle has 2 cupcakes you give her 2 more how many now":"13b13e736e","sparkle has 2 strawberries you give her 2 more how many now":"890383ff18","sparkle has 2 apples you give her 3 more how many now":"f086ce6b7f","sparkle has 2 cupcakes you give her 3 more how many now":"e9a4c954ee","sparkle has 2 strawberries you give her 3 more how many now":"845ba176fa","sparkle has 2 apples you give her 4 more how many now":"8f086da874","sparkle has 2 cupcakes you give her 4 more how many now":"3a01da3112","sparkle has 2 strawberries you give her 4 more how many now":"bcb4d80644","sparkle has 3 apples you give her 1 more how many now":"20deb5aace","sparkle has 3 cupcakes you give her 1 more how many now":"2cd44dc51e","sparkle has 3 strawberries you give her 1 more how many now":"60fdcc53b1","sparkle has 3 apples you give her 2 more how many now":"909911a2c4","sparkle has 3 cupcakes you give her 2 more how many now":"1fa1e321c9","sparkle has 3 strawberries you give her 2 more how many now":"6c3d215901","sparkle has 3 apples you give her 3 more how many now":"e27e6dcabf","sparkle has 3 cupcakes you give her 3 more how many now":"21d8dd115c","sparkle has 3 strawberries you give her 3 more how many now":"e6afe4b216","sparkle has 3 apples you give her 4 more how many now":"314a2e2bb0","sparkle has 3 cupcakes you give her 4 more how many now":"c43de06ee0","sparkle has 3 strawberries you give her 4 more how many now":"45640785fe","sparkle has 4 apples you give her 1 more how many now":"21865be84a","sparkle has 4 cupcakes you give her 1 more how many now":"0fcc7c95f9","sparkle has 4 strawberries you give her 1 more how many now":"53d0dc8ca0","sparkle has 4 apples you give her 2 more how many now":"87f6f631cf","sparkle has 4 cupcakes you give her 2 more how many now":"0f5ce86df3","sparkle has 4 strawberries you give her 2 more how many now":"77b42dec05","sparkle has 4 apples you give her 3 more how many now":"7cc48c84ef","sparkle has 4 cupcakes you give her 3 more how many now":"d60811958c","sparkle has 4 strawberries you give her 3 more how many now":"3d33126858","sparkle has 4 apples you give her 4 more how many now":"386de8f317","sparkle has 4 cupcakes you give her 4 more how many now":"c96b3c62c2","sparkle has 4 strawberries you give her 4 more how many now":"c829a71df0","sparkle has 5 apples you give her 1 more how many now":"66c3d9ec21","sparkle has 5 cupcakes you give her 1 more how many now":"20ba19bce4","sparkle has 5 strawberries you give her 1 more how many now":"8502369ad2","sparkle has 5 apples you give her 2 more how many now":"97e0ee62b3","sparkle has 5 cupcakes you give her 2 more how many now":"b95b47e3c6","sparkle has 5 strawberries you give her 2 more how many now":"22fdf5cae3","sparkle has 5 apples you give her 3 more how many now":"2803a6190a","sparkle has 5 cupcakes you give her 3 more how many now":"8feff4704e","sparkle has 5 strawberries you give her 3 more how many now":"261460f0dc","sparkle has 5 apples you give her 4 more how many now":"0531fd3019","sparkle has 5 cupcakes you give her 4 more how many now":"89df9b94b6","sparkle has 5 strawberries you give her 4 more how many now":"5e43a82c83","which letter is missing from cat":"0d78fb6e42","which letter is missing from dog":"b3171e965a","which letter is missing from sun":"94fc7246a6","which letter is missing from hat":"915162249e","which letter is missing from pig":"e3ffdf7976","which letter is missing from bus":"ce232b2fad","which letter is missing from bed":"47b28680da","which letter is missing from fox":"420fd1abe1","which letter is missing from bug":"8e8dffd2d2","which letter is missing from bat":"393eb1e7f5","which letter is missing from hen":"dccf138ff0","which letter is missing from box":"52c6ea68c5","which letter is missing from web":"fa60be8996","which letter is missing from van":"f0f392df4e","which letter is missing from jet":"4b57d04411","which letter is missing from mug":"d98b19c58a","which letter is missing from cup":"194f5a171e","which letter is missing from pen":"0fe57213b7","can you find the circle":"baceb62079","can you find the square":"d016446f9f","can you find the triangle":"bf21f6f12c","can you find the star":"abf8ad1af8","can you find the heart":"48bf7ae39d","can you find the rectangle":"f4ba23880d","can you find the oval":"995729a6b5","can you find the diamond":"32182821ae","tap the unicorn with the pink balloon and the crown":"a4b2943557","tap the unicorn with the pink balloon and the bow":"52b0cfcdd3","tap the unicorn with the pink balloon and the flower":"17b4890d74","tap the unicorn with the pink balloon and the sunglasses":"5b34eb524b","tap the unicorn with the purple balloon and the crown":"8bbe526f28","tap the unicorn with the purple balloon and the bow":"0abf98e353","tap the unicorn with the purple balloon and the flower":"e8743cc4fc","tap the unicorn with the purple balloon and the sunglasses":"075af3768c","tap the unicorn with the blue balloon and the crown":"7cd1216287","tap the unicorn with the blue balloon and the bow":"5dbced3eca","tap the unicorn with the blue balloon and the flower":"6e18e4b8f3","tap the unicorn with the blue balloon and the sunglasses":"8fb0d64e66","tap the unicorn with the yellow balloon and the crown":"a5dd7c3501","tap the unicorn with the yellow balloon and the bow":"4a1a051943","tap the unicorn with the yellow balloon and the flower":"b14eaefb29","tap the unicorn with the yellow balloon and the sunglasses":"81f863df6b","tap the unicorn with the green balloon and the crown":"4c7fa4cb06","tap the unicorn with the green balloon and the bow":"db59c6ec07","tap the unicorn with the green balloon and the flower":"cc303ec115","tap the unicorn with the green balloon and the sunglasses":"a2dc4c12c6","what rhymes with cat":"d4b44cd4ba","cat":"9d989e8d27","what rhymes with hat":"a229c01022","hat":"10e5866050","what rhymes with bat":"06578a284a","bat":"9b64d4ad2e","what rhymes with star":"33960092a1","star":"4e3e01b9af","what rhymes with car":"02a0c9e52f","car":"9e32521dd2","what rhymes with bee":"3786f5bf1e","bee":"917ee46db0","what rhymes with tree":"b77b8e85cb","tree":"80655da8d8","what rhymes with key":"9ffeabcb84","key":"a62f2225bf","what rhymes with moon":"e9fae1a6f0","moon":"46dcd4dd65","what rhymes with spoon":"1cb8ab508c","spoon":"f557e92965","what rhymes with boat":"3a8db17ac2","boat":"2a50ddf929","what rhymes with goat":"3af70adf1b","goat":"162d15a0c6","what rhymes with coat":"e5a691650b","coat":"09d5f62038","what rhymes with bear":"bc15bd2b5a","bear":"09f5edeb4f","what rhymes with chair":"5dba27a107","chair":"851e13a653","what rhymes with pear":"cd2df9a55f","pear":"3e2bf5faa2","what rhymes with dog":"f83e0e7ac0","dog":"e49512524f","what rhymes with frog":"9ad83b5d1d","frog":"b3e0f62fa1","what rhymes with log":"059e66fb1b","log":"7babc233de","what rhymes with mouse":"7fd550bf6f","mouse":"9e05e6832c","what rhymes with house":"6ff900694e","house":"5be93480bd","what rhymes with sock":"6846d62f57","sock":"18c9667c29","what rhymes with clock":"27ad28654a","clock":"83655a5560","what rhymes with rock":"4bd41959a1","rock":"38464bf083","what rhymes with cake":"1564f7c0fe","cake":"5ddc2ae17d","what rhymes with snake":"fde17d9610","snake":"1486270889","what rhymes with fish":"c1e7118fab","fish":"64875fccca","what rhymes with dish":"898ae84d4c","dish":"5862a4b1fe","what rhymes with ring":"65d97642a4","ring":"5c7d283db5","what rhymes with king":"84257a7fe2","king":"481902ec14","which picture starts with b":"02e9177085","bus":"32c70cebf1","which picture starts with s":"bd3fe8767b","sun":"22fa6121da","which picture starts with m":"7a5e4d667a","which picture starts with d":"eda3ceb728","duck":"5ece240085","which picture starts with f":"90e00487af","which picture starts with p":"dd4523b6d7","pig":"2cd4ba9308","which picture starts with h":"9b801a9181","horse":"091b503588","which picture starts with t":"98d0328aba","tiger":"46e3d772a1","which picture starts with c":"b31b382113","which picture starts with r":"2973a12938","rainbow":"f1eb08c4e3","rabbit":"6d0ebbbdce","catch the star with number 1":"12f7c878da","oops catch number 1":"0f5c6b4fef","find number 1":"da4df03743","catch the star with number 2":"8a1b105791","oops catch number 2":"99ab30a8d2","find number 2":"d83d7f3363","catch the star with number 3":"f06994e17b","oops catch number 3":"ae0597b20f","find number 3":"70e84082f0","catch the star with number 4":"16bc87332b","oops catch number 4":"9c82ff3efc","find number 4":"0e39fa8ae8","catch the star with number 5":"ced3256a67","oops catch number 5":"d270106793","find number 5":"72e4888583","catch the star with number 6":"351e0ab00c","oops catch number 6":"7eb38072ab","find number 6":"d44914c043","catch the star with number 7":"1735a23920","oops catch number 7":"1a3c9d54d4","find number 7":"fbe3b5eb15","catch the star with number 8":"ede4882d2a","oops catch number 8":"a9c13e335a","find number 8":"6af6a222f7","catch the star with number 9":"a52ea5edc6","oops catch number 9":"9d2377a9aa","find number 9":"1fe183f261","catch the star with number 10":"6a3d131aca","oops catch number 10":"6620a99a2e","find number 10":"fac5316839","trace the letter a with your finger":"f84b400821","trace the letter b with your finger":"ef9b999aa4","trace the letter c with your finger":"c2fe126619","trace the letter d with your finger":"150611a698","trace the letter e with your finger":"5a22a1f1f0","trace the letter l with your finger":"587132dfaa","trace the letter m with your finger":"da2cd63c8b","trace the letter o with your finger":"2c1215135a","trace the letter s with your finger":"b2bc4076ae","trace the letter t with your finger":"a3a82e4605","trace the letter u with your finger":"545bf4c015","trace the letter z with your finger":"cd9a9d9b5d","trace the number 1 with your finger":"e1bbfcba56","trace the number 2 with your finger":"fc07095322","trace the number 3 with your finger":"e119647e21","trace the number 4 with your finger":"024409dfb6","trace the number 5 with your finger":"db8b6ede58","trace the number 7 with your finger":"b1877eccb8","let's dress up sparkle":"0ea608d75e","let's dress up marina":"cb7f2364a4","a crown":"55b151d4a9","a bow":"0311826047","a star":"dac4b556d6","a flower":"06d3b14608","a magic wand":"b1bf340c78","a gem":"e32b473f26","a heart":"acb68c34fc","a butterfly":"44be010e9a","unicorn":"84de6753b2","mermaid":"77e6a9baa6","dolphin":"4bbf2ddc38","octopus":"460b8dde3c","crab":"13e87b4d20","seashell":"f17a2abf07","butterfly":"ba856797a6","find the letter a":"586635b57a","find the letter b":"eee5d741e0","find the letter c":"d242ffec5a","find the letter d":"5e8fa85b74","find the letter e":"bd58196e7e","find the letter f":"b0c168f3ea","find the letter g":"4eccfbf800","find the letter h":"b457df0476","find the letter i":"a3dad852ee","find the letter j":"99b5d55c4f","find the letter k":"122ac229aa","find the letter l":"59eb8f3560","find the letter m":"842cb8ea4e","find the letter n":"dc687bc0ce","find the letter o":"943d65cc93","find the letter p":"e379d6e216","find the letter q":"89c9023668","find the letter r":"5530fa92ae","find the letter s":"90657290c2","find the letter t":"b11487a71d","find the letter u":"399302747c","find the letter v":"4a399fa5ea","find the letter w":"94f4e9e959","find the letter x":"4742ce2fe7","find the letter y":"a2a01795f9","find the letter z":"460c3bb60b","which chest has more gems":"a2502f592b","which chest has fewer gems":"bf6cb35d97","does the whale live in the sea or on land":"72d1c27f81","does the octopus live in the sea or on land":"b1e2e72df6","does the crab live in the sea or on land":"e21ca453c0","does the dolphin live in the sea or on land":"78de826091","does the shark live in the sea or on land":"0d735b02a3","does the pufferfish live in the sea or on land":"6f327ff3f3","does the squid live in the sea or on land":"d1fbd698f8","does the dog live in the sea or on land":"58cf0356fe","does the cat live in the sea or on land":"0de56f32c3","does the cow live in the sea or on land":"05aa3a2eac","does the horse live in the sea or on land":"194e61d26a","does the lion live in the sea or on land":"de8823cba5","does the elephant live in the sea or on land":"2422a29522","does the bunny live in the sea or on land":"d52e40bc15","does the bear live in the sea or on land":"840109bdcd","does the giraffe live in the sea or on land":"ecb1f26b3b","does the pig live in the sea or on land":"9dcea5ad94","help me swim to the dolphin":"9d723ddd34","you found the dolphin":"8548c7c3b8","help me swim to the turtle":"dcfbd26c95","you found the turtle":"ea75d79c40","help me swim to the octopus":"7331e6a0aa","you found the octopus":"19a59bed5e","help me swim to the crab":"95cb972f40","you found the crab":"3e8258b4f4","tap the biggest fish":"83f48227d1","tap the smallest fish":"bf1878a763","tap the biggest pufferfish":"eb89e4b4f7","tap the smallest pufferfish":"7fa53afd62","tap the biggest octopus":"39dcdaf0d3","tap the smallest octopus":"3f543a9d1d","tap the biggest dolphin":"7e8a39e9bd","tap the smallest dolphin":"d8fbb4342c","tap the biggest crab":"f3d8b335a5","tap the smallest crab":"07d772d098","tap the biggest whale":"3a6e6b14d5","tap the smallest whale":"163c43ca5c","tap the biggest shark":"a14c4f658b","tap the smallest shark":"73aa533312","tap the biggest turtle":"c70814f086","tap the smallest turtle":"bb77cae1cd","can you find the happy face":"d55fd30d96","can you find the sad face":"5a857e0b23","can you find the surprised face":"734b7d5370","can you find the angry face":"64e0a232df","can you find the sleepy face":"7fa9217338","can you find the silly face":"3af2f6f115","can you find the scared face":"5da103043c","can you find the loving face":"c0214dd590","numbers one to ten let's splash":"9044d637ee","numbers eleven to twenty let's splash":"abc8dc84f6","big and little letters let's splash":"81d762fc06","rhymes let's splash":"e58990aa62","biggest and smallest let's splash":"a416c1071a","count the raindrops let's splash":"9213b79e2b","this is big a hop on the little a":"f5ff77bc46","this is big b hop on the little b":"d726386902","this is big d hop on the little d":"6ce0533b5c","this is big e hop on the little e":"67670e4a0f","this is big f hop on the little f":"ddb3be1e62","this is big g hop on the little g":"6b987175a2","this is big h hop on the little h":"aebf302a0d","this is big j hop on the little j":"f1074a4dbf","this is big l hop on the little l":"e0cede535e","this is big m hop on the little m":"da7f802efe","this is big n hop on the little n":"7228c78ccc","this is big q hop on the little q":"24c69ae1dd","this is big r hop on the little r":"e864a7c18a","this is big t hop on the little t":"5dd2a62afc","this is big y hop on the little y":"cb17c6f6f1","hop on the puddle with the biggest frog":"3bdcad81bc","hop on the puddle with the smallest frog":"7a3eacef3e","hop on the puddle with the biggest apple":"333328ce0c","hop on the puddle with the smallest apple":"2902992b98","hop on the puddle with the biggest butterfly":"1bc6bccff7","hop on the puddle with the smallest butterfly":"647d144ffa","hop on the puddle with the biggest ladybug":"cd5876ae11","hop on the puddle with the smallest ladybug":"d20ee11698","hop on the puddle with the biggest flower":"08eca6ef4d","hop on the puddle with the smallest flower":"8cea8a17e2","hop on the puddle with the biggest bunny":"982848b3f4","hop on the puddle with the smallest bunny":"dbf3045c34","find the puddle with 1 raindrop":"55d18196ec","find the puddle with 2 raindrops":"ae2bcef5dd","find the puddle with 3 raindrops":"7f252f12e8","find the puddle with 4 raindrops":"281dbd3c87","find the puddle with 5 raindrops":"260dede818","find the puddle with 6 raindrops":"adbd69b011","you earned a bronze medal":"482f95af79","you earned a silver medal":"d0bb139dde","you earned a gold medal":"23e5bd6cfb","you unlocked the crown find it in the closet":"dac79f67ee","you unlocked the flower find it in the closet":"e46bdd706c","you unlocked the bow find it in the closet":"dbcd62b5bd","you unlocked the sunglasses find it in the closet":"0c56f07c79","you unlocked the gem necklace find it in the closet":"87ad69527f","you unlocked the magic sparkles find it in the closet":"26f5167e97","you unlocked the rainbow glow find it in the closet":"35e5347662","you unlocked the top hat find it in the closet":"aaf9501935","let's dress up twinkle":"17d4183f6f","looking fabulous":"7eec3bb2cd","so fancy":"f8091be234","beautiful":"6393bcdfe3"};
+const CLIPS = {"oops try again":"1695d23756","try again":"758bd36cbf","sound is on":"326dec6063","welcome to rainbow lagoon i'm twinkle the fairy unicorns live in the meadow and mermaids swim in the lagoon tap a picture on the map to play and slide the map to find even more games":"5818a4bce0","hi i'm twinkle tap a picture to play":"b705ed6202","your sticker book is empty play a game to win a sticker":"97d5807bf8","hurray you found every sticker you are a super star":"591a43a248","sparkle looks beautiful":"ec05eaaf93","you caught them all":"4f3e997991","tap things to dress up your friend":"e40d898304","you look magical":"05e6af5d10","find the matching pairs":"ee66411500","it's a match":"179f099162","not a match try again":"dc681a008d","how many pearls are in the clam":"c48b5b1540","find number 1 to start":"898a2612b4","you popped them all":"8e4652f519","look at the pattern what comes next":"061c839129","listen to the song then tap the shells to play it back":"9329e00284","listen again":"3528d8f253","oops listen again":"401b288127","you played the whole song":"868cfd41a7","remember these friends":"32f5ada0ef","who swam away":"731f514061","who makes this shadow":"af7c38f1dd","pick a puddle game":"8cd57cb9a6","splish splash you jumped in every puddle":"6c66e2d357","who's playing today tap your picture":"6b5fcb0cd2","welcome to the closet pick a friend then tap something to wear":"3a3ca1623c","all better":"d9aa90a020","win more stickers to unlock this one":"68c39c4761","tap a sticker to put it in your picture then drag it anywhere you like":"a1431fd03b","bye bye sticker":"da7e06dac9","win stickers in the games then come back to make a picture":"cc16aa5956","where should we play next":"5dc9afc889","pick a game on the map":"3ba4444e4c","tap a picture to play slide the map to find more games":"a64bf1108c","hi i'm sparkle let's play in the meadow":"b4ef7f0f03","hi i'm marina come swim with me in the lagoon":"f3cc6ce92f","hi i'm twinkle pick any game you like":"45653d7860","great job":"c7bf17e91b","you did it":"fa53dbb38c","sparkly":"9feab8b6f9","wonderful":"51f90c38d7","yes amazing":"8c54a46caf","so smart":"f31c1227ea","super duper":"486ed61040","you got it":"6490f7ff25","splash":"326d177fc0","splish splash":"fb2ac599c7","big splash":"4fabf88905","hi i'm sparkle the unicorn i love rainbow stars listen for the color then tap the star that matches":"e7d22e846b","sparkle is hungry count all the yummy snacks together then tap the number that tells how many":"a165697cf2","sparkle is building a rainbow bridge out of words look at the picture then tap the letter that's missing":"d521f09dd3","let's build a shape castle listen for the shape then tap it":"b6fd44ff78","sparkle needs some color listen for which part to paint then tap the paint with the right color":"c10d905874","it's unicorn says listen for the balloon color and the fancy thing sparkle is wearing then tap the one that matches":"074c968b85","rhyme time rhyming words sound the same at the end like cat and hat tap the picture that rhymes":"355968fc90","rainbow dash stars are falling from the sky tap the star with the number i say":"354f9f3fc7","puddle splash sparkle loves jumping in rainy puddles first pick a puddle game then help sparkle hop into the puddle with the right answer":"69030cba15","let's trace letters and numbers use your finger to color over the dotted shape":"f668db5f32","dress up time tap the fancy things to put them on tap all done when you're finished":"f5f359cdd1","time for magic match tap two cards to flip them over can you find the pictures that match":"2b5632670b","hi i'm marina the mermaid letters are hiding on my seashells listen carefully then tap the letter you hear":"b41908c446","my clam is full of shiny pearls tap each pearl to count it then tap the number that tells how many":"2aa661f60d","my bubbles are full of pictures listen for the letter then pop the picture that starts with it":"0896c69492","pop the bubbles in order start with number 1 then 2 then 3 all the way to 10":"9152e4f151","i found treasure chests look at the sparkly gems then tap the chest i ask for":"8ad32c694a","patterns repeat over and over look at the pattern then tap what comes next":"803229604b","some animals live in the sea and some live on land tap where each animal lives":"3afc849577","help me swim through the maze to find my friend tap the arrows or tap the square right next to me":"e38f5b724a","my seashells can sing listen to the song then tap the shells in the same order":"b7c507fe93","big fish little fish tap the biggest one or the smallest one":"723a8b6a5f","look at my friends and remember them then one will swim away can you tell who is missing":"98fc5824f7","somebody is hiding in the shadows look at the shape then tap the friend who makes that shadow":"d22af7fef0","let's practice writing your name trace each letter with your finger":"43ffb2cb11","our faces show how we feel listen for the feeling then tap the face that matches":"393b4b0a3b","your sticker book you have 1 sticker":"3c07fd5129","your sticker book you have 2 stickers":"9e297a71b2","your sticker book you have 3 stickers":"f385e7c310","your sticker book you have 4 stickers":"bfd7c84162","your sticker book you have 5 stickers":"9db92e159c","your sticker book you have 6 stickers":"91f0454666","your sticker book you have 7 stickers":"ca5ac40426","your sticker book you have 8 stickers":"2d6b3268f9","your sticker book you have 9 stickers":"72500826fb","your sticker book you have 10 stickers":"15d57c0f8c","your sticker book you have 11 stickers":"8f5bba2b97","your sticker book you have 12 stickers":"6f25481282","your sticker book you have 13 stickers":"f01888297b","your sticker book you have 14 stickers":"71a845ad80","your sticker book you have 15 stickers":"6755aa7418","your sticker book you have 16 stickers":"9ab46a6345","your sticker book you have 17 stickers":"f4e65c8c72","your sticker book you have 18 stickers":"a785c90ced","your sticker book you have 19 stickers":"53e9240add","your sticker book you have 20 stickers":"911134490c","your sticker book you have 21 stickers":"9a1c5e15bf","your sticker book you have 22 stickers":"3fd893cd8f","your sticker book you have 23 stickers":"a56e2ae9d2","your sticker book you have 24 stickers":"b4c7034516","your sticker book you have 25 stickers":"fb226fc7bf","hurray you won a unicorn sticker it's in your sticker book":"e9a7f65a28","hurray you won a mermaid sticker it's in your sticker book":"369438755e","hurray you won a rainbow sticker it's in your sticker book":"f5d52d3cde","hurray you won a dolphin sticker it's in your sticker book":"2b3a942054","hurray you won a octopus sticker it's in your sticker book":"0381c634b3","hurray you won a crab sticker it's in your sticker book":"adaa18a0ee","hurray you won a fish sticker it's in your sticker book":"55c1ff608c","hurray you won a star sticker it's in your sticker book":"6135466702","hurray you won a seashell sticker it's in your sticker book":"6dab52eb79","hurray you won a butterfly sticker it's in your sticker book":"774d436ea5","hurray you won a flower sticker it's in your sticker book":"8a4b4a0592","hurray you won a lollipop sticker it's in your sticker book":"f9cae9cf5b","hurray you won a crown sticker it's in your sticker book":"603b1f47b2","hurray you won a magic ball sticker it's in your sticker book":"dcc0eafb30","hurray you won a whale sticker it's in your sticker book":"1acd57fe38","hurray you won a flamingo sticker it's in your sticker book":"1855aa9069","hurray you won a ice cream sticker it's in your sticker book":"fd0612c000","hurray you won a balloon sticker it's in your sticker book":"a6498f4392","hurray you won a cupcake sticker it's in your sticker book":"096b2b4282","hurray you won a swan sticker it's in your sticker book":"8ad007dd4d","hurray you won a ladybug sticker it's in your sticker book":"dcacda0423","hurray you won a moon sticker it's in your sticker book":"4822afab99","hurray you won a watermelon sticker it's in your sticker book":"9b5cffce8e","hurray you won a seal sticker it's in your sticker book":"ac34d8549a","hurray you won a umbrella sticker it's in your sticker book":"9ce79b093b","1":"356a192b79","hop in the puddle with number 1":"e319fd7c72","2":"da4b9237ba","hop in the puddle with number 2":"a86b346926","3":"77de68daec","hop in the puddle with number 3":"ca8a374e1a","4":"1b64538924","hop in the puddle with number 4":"8dc488c1b6","5":"ac3478d69a","hop in the puddle with number 5":"183143706d","6":"c1dfd96eea","hop in the puddle with number 6":"0ef56e59b5","7":"902ba3cda1","hop in the puddle with number 7":"c9f3038c8c","8":"fe5dbbcea5","hop in the puddle with number 8":"283c0694ae","9":"0ade7c2cf9","hop in the puddle with number 9":"4dc4838f84","10":"b1d5781111","hop in the puddle with number 10":"d0f4e7a471","11":"17ba079149","hop in the puddle with number 11":"642e926885","12":"7b52009b64","hop in the puddle with number 12":"db78f1a653","13":"bd307a3ec3","hop in the puddle with number 13":"8718ee7fb0","14":"fa35e19212","hop in the puddle with number 14":"5b8780cd40","15":"f1abd67035","hop in the puddle with number 15":"480195ea2c","16":"1574bddb75","hop in the puddle with number 16":"df2791299c","17":"0716d9708d","hop in the puddle with number 17":"780be849fc","18":"9e6a55b6b4","hop in the puddle with number 18":"a6a70ca1a5","19":"b3f0c7f6bb","hop in the puddle with number 19":"479dafdd75","20":"91032ad7bb","hop in the puddle with number 20":"a2bda56825","tap the red star":"c1aa64cf88","oops find the red paint":"856e5e885e","paint the mane red":"5f8a2d185d","paint the horn red":"e2b173debd","paint the tail red":"ce42f7eb1d","paint the body red":"a651ca1b52","tap the orange star":"ab10c62f49","oops find the orange paint":"f26c683977","paint the mane orange":"07320235eb","paint the horn orange":"cd09903437","paint the tail orange":"41af3e6ede","paint the body orange":"a9b013cea4","tap the yellow star":"dd520d80d8","oops find the yellow paint":"e5c6ffe6ec","paint the mane yellow":"e79fb79632","paint the horn yellow":"cd0710449a","paint the tail yellow":"f51f5821ae","paint the body yellow":"9f6ccf2f36","tap the green star":"870d672047","oops find the green paint":"09af55a966","paint the mane green":"8557bf1a84","paint the horn green":"310a4c9224","paint the tail green":"2c16c7cdeb","paint the body green":"34728e5605","tap the blue star":"2f326cdad1","oops find the blue paint":"fcffe2c1b7","paint the mane blue":"63bbfad07e","paint the horn blue":"d5539ca33b","paint the tail blue":"9764165890","paint the body blue":"d5e8dbe6f0","tap the purple star":"c0c65a3a89","oops find the purple paint":"e9331302e4","paint the mane purple":"62db8e932b","paint the horn purple":"c09fb8952b","paint the tail purple":"d81184ccef","paint the body purple":"f99aae316f","tap the pink star":"5c8cb86475","oops find the pink paint":"613dc43747","paint the mane pink":"efa8b150ed","paint the horn pink":"96b39e216c","paint the tail pink":"450a7204ff","paint the body pink":"1a07598e81","sparkle has 1 apple you give her 1 more how many now":"a962a0a49c","sparkle has 1 cupcake you give her 1 more how many now":"aff418ca9d","sparkle has 1 strawberry you give her 1 more how many now":"052f0058a0","sparkle has 1 apple you give her 2 more how many now":"1a03dd56a2","sparkle has 1 cupcake you give her 2 more how many now":"118a7b8aeb","sparkle has 1 strawberry you give her 2 more how many now":"16da1f8c26","sparkle has 1 apple you give her 3 more how many now":"6648da3525","sparkle has 1 cupcake you give her 3 more how many now":"8eff94ab05","sparkle has 1 strawberry you give her 3 more how many now":"fe10784cf9","sparkle has 1 apple you give her 4 more how many now":"1211fc29e0","sparkle has 1 cupcake you give her 4 more how many now":"d913f7af8f","sparkle has 1 strawberry you give her 4 more how many now":"71bc539191","sparkle has 2 apples you give her 1 more how many now":"d99cd641d2","sparkle has 2 cupcakes you give her 1 more how many now":"c059652d53","sparkle has 2 strawberries you give her 1 more how many now":"f19cb69bdb","sparkle has 2 apples you give her 2 more how many now":"d27ac39e23","sparkle has 2 cupcakes you give her 2 more how many now":"13b13e736e","sparkle has 2 strawberries you give her 2 more how many now":"890383ff18","sparkle has 2 apples you give her 3 more how many now":"f086ce6b7f","sparkle has 2 cupcakes you give her 3 more how many now":"e9a4c954ee","sparkle has 2 strawberries you give her 3 more how many now":"845ba176fa","sparkle has 2 apples you give her 4 more how many now":"8f086da874","sparkle has 2 cupcakes you give her 4 more how many now":"3a01da3112","sparkle has 2 strawberries you give her 4 more how many now":"bcb4d80644","sparkle has 3 apples you give her 1 more how many now":"20deb5aace","sparkle has 3 cupcakes you give her 1 more how many now":"2cd44dc51e","sparkle has 3 strawberries you give her 1 more how many now":"60fdcc53b1","sparkle has 3 apples you give her 2 more how many now":"909911a2c4","sparkle has 3 cupcakes you give her 2 more how many now":"1fa1e321c9","sparkle has 3 strawberries you give her 2 more how many now":"6c3d215901","sparkle has 3 apples you give her 3 more how many now":"e27e6dcabf","sparkle has 3 cupcakes you give her 3 more how many now":"21d8dd115c","sparkle has 3 strawberries you give her 3 more how many now":"e6afe4b216","sparkle has 3 apples you give her 4 more how many now":"314a2e2bb0","sparkle has 3 cupcakes you give her 4 more how many now":"c43de06ee0","sparkle has 3 strawberries you give her 4 more how many now":"45640785fe","sparkle has 4 apples you give her 1 more how many now":"21865be84a","sparkle has 4 cupcakes you give her 1 more how many now":"0fcc7c95f9","sparkle has 4 strawberries you give her 1 more how many now":"53d0dc8ca0","sparkle has 4 apples you give her 2 more how many now":"87f6f631cf","sparkle has 4 cupcakes you give her 2 more how many now":"0f5ce86df3","sparkle has 4 strawberries you give her 2 more how many now":"77b42dec05","sparkle has 4 apples you give her 3 more how many now":"7cc48c84ef","sparkle has 4 cupcakes you give her 3 more how many now":"d60811958c","sparkle has 4 strawberries you give her 3 more how many now":"3d33126858","sparkle has 4 apples you give her 4 more how many now":"386de8f317","sparkle has 4 cupcakes you give her 4 more how many now":"c96b3c62c2","sparkle has 4 strawberries you give her 4 more how many now":"c829a71df0","sparkle has 5 apples you give her 1 more how many now":"66c3d9ec21","sparkle has 5 cupcakes you give her 1 more how many now":"20ba19bce4","sparkle has 5 strawberries you give her 1 more how many now":"8502369ad2","sparkle has 5 apples you give her 2 more how many now":"97e0ee62b3","sparkle has 5 cupcakes you give her 2 more how many now":"b95b47e3c6","sparkle has 5 strawberries you give her 2 more how many now":"22fdf5cae3","sparkle has 5 apples you give her 3 more how many now":"2803a6190a","sparkle has 5 cupcakes you give her 3 more how many now":"8feff4704e","sparkle has 5 strawberries you give her 3 more how many now":"261460f0dc","sparkle has 5 apples you give her 4 more how many now":"0531fd3019","sparkle has 5 cupcakes you give her 4 more how many now":"89df9b94b6","sparkle has 5 strawberries you give her 4 more how many now":"5e43a82c83","which letter is missing from cat":"0d78fb6e42","which letter is missing from dog":"b3171e965a","which letter is missing from sun":"94fc7246a6","which letter is missing from hat":"915162249e","which letter is missing from pig":"e3ffdf7976","which letter is missing from bus":"ce232b2fad","which letter is missing from bed":"47b28680da","which letter is missing from fox":"420fd1abe1","which letter is missing from bug":"8e8dffd2d2","which letter is missing from bat":"393eb1e7f5","which letter is missing from hen":"dccf138ff0","which letter is missing from box":"52c6ea68c5","which letter is missing from web":"fa60be8996","which letter is missing from van":"f0f392df4e","which letter is missing from jet":"4b57d04411","which letter is missing from mug":"d98b19c58a","which letter is missing from cup":"194f5a171e","which letter is missing from pen":"0fe57213b7","can you find the circle":"baceb62079","can you find the square":"d016446f9f","can you find the triangle":"bf21f6f12c","can you find the star":"abf8ad1af8","can you find the heart":"48bf7ae39d","can you find the rectangle":"f4ba23880d","can you find the oval":"995729a6b5","can you find the diamond":"32182821ae","tap the unicorn with the pink balloon and the crown":"a4b2943557","tap the unicorn with the pink balloon and the bow":"52b0cfcdd3","tap the unicorn with the pink balloon and the flower":"17b4890d74","tap the unicorn with the pink balloon and the sunglasses":"5b34eb524b","tap the unicorn with the purple balloon and the crown":"8bbe526f28","tap the unicorn with the purple balloon and the bow":"0abf98e353","tap the unicorn with the purple balloon and the flower":"e8743cc4fc","tap the unicorn with the purple balloon and the sunglasses":"075af3768c","tap the unicorn with the blue balloon and the crown":"7cd1216287","tap the unicorn with the blue balloon and the bow":"5dbced3eca","tap the unicorn with the blue balloon and the flower":"6e18e4b8f3","tap the unicorn with the blue balloon and the sunglasses":"8fb0d64e66","tap the unicorn with the yellow balloon and the crown":"a5dd7c3501","tap the unicorn with the yellow balloon and the bow":"4a1a051943","tap the unicorn with the yellow balloon and the flower":"b14eaefb29","tap the unicorn with the yellow balloon and the sunglasses":"81f863df6b","tap the unicorn with the green balloon and the crown":"4c7fa4cb06","tap the unicorn with the green balloon and the bow":"db59c6ec07","tap the unicorn with the green balloon and the flower":"cc303ec115","tap the unicorn with the green balloon and the sunglasses":"a2dc4c12c6","what rhymes with cat":"d4b44cd4ba","cat":"9d989e8d27","what rhymes with hat":"a229c01022","hat":"10e5866050","what rhymes with bat":"06578a284a","bat":"9b64d4ad2e","what rhymes with star":"33960092a1","star":"4e3e01b9af","what rhymes with car":"02a0c9e52f","car":"9e32521dd2","what rhymes with bee":"3786f5bf1e","bee":"917ee46db0","what rhymes with tree":"b77b8e85cb","tree":"80655da8d8","what rhymes with key":"9ffeabcb84","key":"a62f2225bf","what rhymes with moon":"e9fae1a6f0","moon":"46dcd4dd65","what rhymes with spoon":"1cb8ab508c","spoon":"f557e92965","what rhymes with boat":"3a8db17ac2","boat":"2a50ddf929","what rhymes with goat":"3af70adf1b","goat":"162d15a0c6","what rhymes with coat":"e5a691650b","coat":"09d5f62038","what rhymes with bear":"bc15bd2b5a","bear":"09f5edeb4f","what rhymes with chair":"5dba27a107","chair":"851e13a653","what rhymes with pear":"cd2df9a55f","pear":"3e2bf5faa2","what rhymes with dog":"f83e0e7ac0","dog":"e49512524f","what rhymes with frog":"9ad83b5d1d","frog":"b3e0f62fa1","what rhymes with log":"059e66fb1b","log":"7babc233de","what rhymes with mouse":"7fd550bf6f","mouse":"9e05e6832c","what rhymes with house":"6ff900694e","house":"5be93480bd","what rhymes with sock":"6846d62f57","sock":"18c9667c29","what rhymes with clock":"27ad28654a","clock":"83655a5560","what rhymes with rock":"4bd41959a1","rock":"38464bf083","what rhymes with cake":"1564f7c0fe","cake":"5ddc2ae17d","what rhymes with snake":"fde17d9610","snake":"1486270889","what rhymes with fish":"c1e7118fab","fish":"64875fccca","what rhymes with dish":"898ae84d4c","dish":"5862a4b1fe","what rhymes with ring":"65d97642a4","ring":"5c7d283db5","what rhymes with king":"84257a7fe2","king":"481902ec14","which picture starts with b":"02e9177085","bus":"32c70cebf1","which picture starts with s":"bd3fe8767b","sun":"22fa6121da","which picture starts with m":"7a5e4d667a","which picture starts with d":"eda3ceb728","duck":"5ece240085","which picture starts with f":"90e00487af","which picture starts with p":"dd4523b6d7","pig":"2cd4ba9308","which picture starts with h":"9b801a9181","horse":"091b503588","which picture starts with t":"98d0328aba","tiger":"46e3d772a1","which picture starts with c":"b31b382113","which picture starts with r":"2973a12938","rainbow":"f1eb08c4e3","rabbit":"6d0ebbbdce","catch the star with number 1":"12f7c878da","oops catch number 1":"0f5c6b4fef","find number 1":"da4df03743","catch the star with number 2":"8a1b105791","oops catch number 2":"99ab30a8d2","find number 2":"d83d7f3363","catch the star with number 3":"f06994e17b","oops catch number 3":"ae0597b20f","find number 3":"70e84082f0","catch the star with number 4":"16bc87332b","oops catch number 4":"9c82ff3efc","find number 4":"0e39fa8ae8","catch the star with number 5":"ced3256a67","oops catch number 5":"d270106793","find number 5":"72e4888583","catch the star with number 6":"351e0ab00c","oops catch number 6":"7eb38072ab","find number 6":"d44914c043","catch the star with number 7":"1735a23920","oops catch number 7":"1a3c9d54d4","find number 7":"fbe3b5eb15","catch the star with number 8":"ede4882d2a","oops catch number 8":"a9c13e335a","find number 8":"6af6a222f7","catch the star with number 9":"a52ea5edc6","oops catch number 9":"9d2377a9aa","find number 9":"1fe183f261","catch the star with number 10":"6a3d131aca","oops catch number 10":"6620a99a2e","find number 10":"fac5316839","trace the letter a with your finger":"f84b400821","trace the letter b with your finger":"ef9b999aa4","trace the letter c with your finger":"c2fe126619","trace the letter d with your finger":"150611a698","trace the letter e with your finger":"5a22a1f1f0","trace the letter l with your finger":"587132dfaa","trace the letter m with your finger":"da2cd63c8b","trace the letter o with your finger":"2c1215135a","trace the letter s with your finger":"b2bc4076ae","trace the letter t with your finger":"a3a82e4605","trace the letter u with your finger":"545bf4c015","trace the letter z with your finger":"cd9a9d9b5d","trace the number 1 with your finger":"e1bbfcba56","trace the number 2 with your finger":"fc07095322","trace the number 3 with your finger":"e119647e21","trace the number 4 with your finger":"024409dfb6","trace the number 5 with your finger":"db8b6ede58","trace the number 7 with your finger":"b1877eccb8","let's dress up sparkle":"0ea608d75e","let's dress up marina":"cb7f2364a4","a crown":"55b151d4a9","a bow":"0311826047","a star":"dac4b556d6","a flower":"06d3b14608","a magic wand":"b1bf340c78","a gem":"e32b473f26","a heart":"acb68c34fc","a butterfly":"44be010e9a","unicorn":"84de6753b2","mermaid":"77e6a9baa6","dolphin":"4bbf2ddc38","octopus":"460b8dde3c","crab":"13e87b4d20","seashell":"f17a2abf07","butterfly":"ba856797a6","find the letter a":"586635b57a","find the letter b":"eee5d741e0","find the letter c":"d242ffec5a","find the letter d":"5e8fa85b74","find the letter e":"bd58196e7e","find the letter f":"b0c168f3ea","find the letter g":"4eccfbf800","find the letter h":"b457df0476","find the letter i":"a3dad852ee","find the letter j":"99b5d55c4f","find the letter k":"122ac229aa","find the letter l":"59eb8f3560","find the letter m":"842cb8ea4e","find the letter n":"dc687bc0ce","find the letter o":"943d65cc93","find the letter p":"e379d6e216","find the letter q":"89c9023668","find the letter r":"5530fa92ae","find the letter s":"90657290c2","find the letter t":"b11487a71d","find the letter u":"399302747c","find the letter v":"4a399fa5ea","find the letter w":"94f4e9e959","find the letter x":"4742ce2fe7","find the letter y":"a2a01795f9","find the letter z":"460c3bb60b","which chest has more gems":"a2502f592b","which chest has fewer gems":"bf6cb35d97","does the whale live in the sea or on land":"72d1c27f81","does the octopus live in the sea or on land":"b1e2e72df6","does the crab live in the sea or on land":"e21ca453c0","does the dolphin live in the sea or on land":"78de826091","does the shark live in the sea or on land":"0d735b02a3","does the pufferfish live in the sea or on land":"6f327ff3f3","does the squid live in the sea or on land":"d1fbd698f8","does the dog live in the sea or on land":"58cf0356fe","does the cat live in the sea or on land":"0de56f32c3","does the cow live in the sea or on land":"05aa3a2eac","does the horse live in the sea or on land":"194e61d26a","does the lion live in the sea or on land":"de8823cba5","does the elephant live in the sea or on land":"2422a29522","does the bunny live in the sea or on land":"d52e40bc15","does the bear live in the sea or on land":"840109bdcd","does the giraffe live in the sea or on land":"ecb1f26b3b","does the pig live in the sea or on land":"9dcea5ad94","help me swim to the dolphin":"9d723ddd34","you found the dolphin":"8548c7c3b8","help me swim to the turtle":"dcfbd26c95","you found the turtle":"ea75d79c40","help me swim to the octopus":"7331e6a0aa","you found the octopus":"19a59bed5e","help me swim to the crab":"95cb972f40","you found the crab":"3e8258b4f4","tap the biggest fish":"83f48227d1","tap the smallest fish":"bf1878a763","tap the biggest pufferfish":"eb89e4b4f7","tap the smallest pufferfish":"7fa53afd62","tap the biggest octopus":"39dcdaf0d3","tap the smallest octopus":"3f543a9d1d","tap the biggest dolphin":"7e8a39e9bd","tap the smallest dolphin":"d8fbb4342c","tap the biggest crab":"f3d8b335a5","tap the smallest crab":"07d772d098","tap the biggest whale":"3a6e6b14d5","tap the smallest whale":"163c43ca5c","tap the biggest shark":"a14c4f658b","tap the smallest shark":"73aa533312","tap the biggest turtle":"c70814f086","tap the smallest turtle":"bb77cae1cd","can you find the happy face":"d55fd30d96","can you find the sad face":"5a857e0b23","can you find the surprised face":"734b7d5370","can you find the angry face":"64e0a232df","can you find the sleepy face":"7fa9217338","can you find the silly face":"3af2f6f115","can you find the scared face":"5da103043c","can you find the loving face":"c0214dd590","numbers one to ten let's splash":"9044d637ee","numbers eleven to twenty let's splash":"abc8dc84f6","big and little letters let's splash":"81d762fc06","rhymes let's splash":"e58990aa62","biggest and smallest let's splash":"a416c1071a","count the raindrops let's splash":"9213b79e2b","this is big a hop on the little a":"f5ff77bc46","this is big b hop on the little b":"d726386902","this is big d hop on the little d":"6ce0533b5c","this is big e hop on the little e":"67670e4a0f","this is big f hop on the little f":"ddb3be1e62","this is big g hop on the little g":"6b987175a2","this is big h hop on the little h":"aebf302a0d","this is big j hop on the little j":"f1074a4dbf","this is big l hop on the little l":"e0cede535e","this is big m hop on the little m":"da7f802efe","this is big n hop on the little n":"7228c78ccc","this is big q hop on the little q":"24c69ae1dd","this is big r hop on the little r":"e864a7c18a","this is big t hop on the little t":"5dd2a62afc","this is big y hop on the little y":"cb17c6f6f1","hop on the puddle with the biggest frog":"3bdcad81bc","hop on the puddle with the smallest frog":"7a3eacef3e","hop on the puddle with the biggest apple":"333328ce0c","hop on the puddle with the smallest apple":"2902992b98","hop on the puddle with the biggest butterfly":"1bc6bccff7","hop on the puddle with the smallest butterfly":"647d144ffa","hop on the puddle with the biggest ladybug":"cd5876ae11","hop on the puddle with the smallest ladybug":"d20ee11698","hop on the puddle with the biggest flower":"08eca6ef4d","hop on the puddle with the smallest flower":"8cea8a17e2","hop on the puddle with the biggest bunny":"982848b3f4","hop on the puddle with the smallest bunny":"dbf3045c34","find the puddle with 1 raindrop":"55d18196ec","find the puddle with 2 raindrops":"ae2bcef5dd","find the puddle with 3 raindrops":"7f252f12e8","find the puddle with 4 raindrops":"281dbd3c87","find the puddle with 5 raindrops":"260dede818","find the puddle with 6 raindrops":"adbd69b011","you earned a bronze medal":"482f95af79","you earned a silver medal":"d0bb139dde","you earned a gold medal":"23e5bd6cfb","you unlocked the crown find it in the closet":"dac79f67ee","you unlocked the flower find it in the closet":"e46bdd706c","you unlocked the bow find it in the closet":"dbcd62b5bd","you unlocked the sunglasses find it in the closet":"0c56f07c79","you unlocked the gem necklace find it in the closet":"87ad69527f","you unlocked the magic sparkles find it in the closet":"26f5167e97","you unlocked the rainbow glow find it in the closet":"35e5347662","you unlocked the top hat find it in the closet":"aaf9501935","let's dress up twinkle":"17d4183f6f","looking fabulous":"7eec3bb2cd","so fancy":"f8091be234","beautiful":"6393bcdfe3","hi claire ready to play":"9807a8aa3a","great job claire":"185baf5006","you did it claire":"91c71091ee","amazing claire":"6ae420d73a","way to go claire":"7acbb5e83d","where should we play next claire":"1306c6cd0a","let's write claire":"d4c071f87a","you wrote your name claire amazing":"fb90d57f9c","hurray claire you won a unicorn sticker it's in your sticker book":"82602e85ca","hurray claire you won a mermaid sticker it's in your sticker book":"64293ece05","hurray claire you won a rainbow sticker it's in your sticker book":"c0874052b6","hurray claire you won a dolphin sticker it's in your sticker book":"00c8b28fc0","hurray claire you won a octopus sticker it's in your sticker book":"a32c6db126","hurray claire you won a crab sticker it's in your sticker book":"eb96b4491c","hurray claire you won a fish sticker it's in your sticker book":"84fa5bfdab","hurray claire you won a star sticker it's in your sticker book":"31f9234a71","hurray claire you won a seashell sticker it's in your sticker book":"8b4f5a5642","hurray claire you won a butterfly sticker it's in your sticker book":"2d391812b9","hurray claire you won a flower sticker it's in your sticker book":"ee4f00ab1b","hurray claire you won a lollipop sticker it's in your sticker book":"679cc03846","hurray claire you won a crown sticker it's in your sticker book":"f00e9bed28","hurray claire you won a magic ball sticker it's in your sticker book":"2ea7df49ec","hurray claire you won a whale sticker it's in your sticker book":"6a4ee02d0a","hurray claire you won a flamingo sticker it's in your sticker book":"627dd742fc","hurray claire you won a ice cream sticker it's in your sticker book":"59003e93f2","hurray claire you won a balloon sticker it's in your sticker book":"811ec22065","hurray claire you won a cupcake sticker it's in your sticker book":"2d29b8189c","hurray claire you won a swan sticker it's in your sticker book":"2c4e2822a7","hurray claire you won a ladybug sticker it's in your sticker book":"20a94e1e48","hurray claire you won a moon sticker it's in your sticker book":"ab25c3b594","hurray claire you won a watermelon sticker it's in your sticker book":"8d3c29bcdd","hurray claire you won a seal sticker it's in your sticker book":"7965e7b28a","hurray claire you won a umbrella sticker it's in your sticker book":"b4676bb45c","find the letter c like in claire":"3dcb35783a","find the letter l like in claire":"328799394b","find the letter a like in claire":"93500ca51e","find the letter i like in claire":"5dbd5122cb","trace the letter i with your finger":"5f7718c40d","find the letter r like in claire":"33ea50ad3e","trace the letter r with your finger":"47f614bfd8","find the letter e like in claire":"96428022ce","hi isla ready to play":"9747cf5a91","great job isla":"184cc05607","you did it isla":"b3fcca4b6c","amazing isla":"9d1e51c5f5","way to go isla":"0e2f2c4b8e","where should we play next isla":"9ce64bfc86","let's write isla":"7e4a5c9b66","you wrote your name isla amazing":"55492136b7","hurray isla you won a unicorn sticker it's in your sticker book":"46946414c5","hurray isla you won a mermaid sticker it's in your sticker book":"73cc84f312","hurray isla you won a rainbow sticker it's in your sticker book":"842be2fd92","hurray isla you won a dolphin sticker it's in your sticker book":"bd7a950d68","hurray isla you won a octopus sticker it's in your sticker book":"1cf7f2bd4f","hurray isla you won a crab sticker it's in your sticker book":"c5a73c9a0f","hurray isla you won a fish sticker it's in your sticker book":"befea80c25","hurray isla you won a star sticker it's in your sticker book":"7f796d01c8","hurray isla you won a seashell sticker it's in your sticker book":"25e91e39d8","hurray isla you won a butterfly sticker it's in your sticker book":"32a14bc9f5","hurray isla you won a flower sticker it's in your sticker book":"3d2f552daf","hurray isla you won a lollipop sticker it's in your sticker book":"1b7e25bcb6","hurray isla you won a crown sticker it's in your sticker book":"306ccccfab","hurray isla you won a magic ball sticker it's in your sticker book":"f13e3cfe8a","hurray isla you won a whale sticker it's in your sticker book":"eaca0aaffc","hurray isla you won a flamingo sticker it's in your sticker book":"41a178532b","hurray isla you won a ice cream sticker it's in your sticker book":"6cb30cc208","hurray isla you won a balloon sticker it's in your sticker book":"430d5387bc","hurray isla you won a cupcake sticker it's in your sticker book":"f971ceca14","hurray isla you won a swan sticker it's in your sticker book":"6e1d1d4466","hurray isla you won a ladybug sticker it's in your sticker book":"677eac108f","hurray isla you won a moon sticker it's in your sticker book":"231563a9a1","hurray isla you won a watermelon sticker it's in your sticker book":"1425152e0d","hurray isla you won a seal sticker it's in your sticker book":"80a7a286cc","hurray isla you won a umbrella sticker it's in your sticker book":"da7e53187b","find the letter i like in isla":"a62335fff1","find the letter s like in isla":"b9b05f6d71","find the letter l like in isla":"5a13f63490","find the letter a like in isla":"cc9fdbf357"};
 const CAN_FETCH = /^https?:$/.test(location.protocol);
 const clipCache = new Map();
 window.__missing = new Set();
@@ -1047,8 +1118,8 @@ const ART = {
   sparkle: `<svg viewBox="0 0 130 120" aria-hidden="true">
   <g class="c-whole">
     <g class="c-tail" style="transform-origin:32px 66px">
-      <path d="M34 64 C14 58 4 74 10 94 C14 84 20 80 26 80 C18 88 18 98 24 106 C28 92 34 84 38 76Z" fill="#B48CFF" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M33 66 C20 64 12 74 14 88 C19 78 26 74 34 74Z" fill="#FF8FC4"/>
+      <path d="M34 64 C14 58 4 74 10 94 C14 84 20 80 26 80 C18 88 18 98 24 106 C28 92 34 84 38 76Z" style="fill:var(--sB,#B48CFF)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M33 66 C20 64 12 74 14 88 C19 78 26 74 34 74Z" style="fill:var(--sA,#FF8FC4)"/>
     </g>
     <g stroke="${INK}" stroke-width="2.4" stroke-linejoin="round">
       <rect x="36" y="82" width="11" height="24" rx="5.5" fill="#F4ECFF"/>
@@ -1068,8 +1139,8 @@ const ART = {
       <path d="M94 19 L102 -8 L106 20Z" fill="#FFD45E" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
       <path d="M96 13 L104 9 M98 6 L104 2 M95 18 L105 15" stroke="#E7A92B" stroke-width="2" stroke-linecap="round"/>
       <g transform="translate(-7 1)">
-      <path d="M86 18 C70 18 64 30 66 44 C62 52 64 62 70 70 C70 60 74 54 78 50 C76 62 80 70 86 74 C84 64 86 54 90 48 C88 40 90 30 98 24Z" fill="#FF8FC4" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M84 22 C74 24 70 34 72 44 C76 38 80 34 86 32Z" fill="#B48CFF"/>
+      <path d="M86 18 C70 18 64 30 66 44 C62 52 64 62 70 70 C70 60 74 54 78 50 C76 62 80 70 86 74 C84 64 86 54 90 48 C88 40 90 30 98 24Z" style="fill:var(--sA,#FF8FC4)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M84 22 C74 24 70 34 72 44 C76 38 80 34 86 32Z" style="fill:var(--sB,#B48CFF)"/>
       <path d="M80 50 C80 58 82 64 86 70 C86 62 88 56 90 50Z" fill="#6FD7E8"/>
       <path d="M90 20 C82 22 80 28 82 34 C86 28 92 26 98 26Z" fill="#FFD45E"/>
       </g>
@@ -1083,13 +1154,13 @@ const ART = {
 
   marina: `<svg viewBox="0 0 120 124" aria-hidden="true">
   <g class="c-whole">
-    <path d="M38 34 C26 50 26 76 34 92 C40 84 42 76 44 70 L76 70 C78 76 80 84 86 92 C94 76 94 50 82 34Z" fill="#B05BE0" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M38 34 C26 50 26 76 34 92 C40 84 42 76 44 70 L76 70 C78 76 80 84 86 92 C94 76 94 50 82 34Z" style="fill:var(--mB,#B05BE0)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
     <g class="c-tail" style="transform-origin:60px 84px">
-      <path d="M46 76 C42 92 48 104 62 108 C72 110 80 106 86 100 L94 108 C100 112 108 110 112 104 C106 100 102 96 100 90 C104 84 108 80 112 76 C104 72 96 74 92 80 L88 86 C82 92 72 94 66 88 C62 84 64 78 70 76Z" fill="#36C9C6" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M54 88 q4 3 8 0 M50 98 q4 3 8 0 M60 98 q4 3 8 0 M68 102 q4 3 8 0" fill="none" stroke="#1E9C9D" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M46 76 C42 92 48 104 62 108 C72 110 80 106 86 100 L94 108 C100 112 108 110 112 104 C106 100 102 96 100 90 C104 84 108 80 112 76 C104 72 96 74 92 80 L88 86 C82 92 72 94 66 88 C62 84 64 78 70 76Z" style="fill:var(--mT,#36C9C6)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M54 88 q4 3 8 0 M50 98 q4 3 8 0 M60 98 q4 3 8 0 M68 102 q4 3 8 0" fill="none" style="stroke:var(--mL,#1E9C9D)" stroke-width="1.8" stroke-linecap="round"/>
     </g>
     <path d="M47 62 C47 56 52 54 60 54 C68 54 73 56 73 62 L71 80 C66 82 54 82 49 80Z" fill="#FFD9C2" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M46 78 C52 82 68 82 74 78 L76 84 C66 88 54 88 44 84Z" fill="#36C9C6" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M46 78 C52 82 68 82 74 78 L76 84 C66 88 54 88 44 84Z" style="fill:var(--mT,#36C9C6)" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
     <g fill="#FF8FB8" stroke="${INK}" stroke-width="2" stroke-linejoin="round">
       <path d="M50 64 C50 59 58 59 58 64 C58 67 50 67 50 64Z"/><path d="M62 64 C62 59 70 59 70 64 C70 67 62 67 62 64Z"/>
     </g>
@@ -1097,8 +1168,8 @@ const ART = {
     <path d="M72 60 C78 64 80 70 78 76" fill="none" stroke="${INK}" stroke-width="8.5" stroke-linecap="round"/><path d="M72 60 C78 64 80 70 78 76" fill="none" stroke="#FFD9C2" stroke-width="4.5" stroke-linecap="round"/>
     <g class="c-head" style="transform-origin:60px 56px">
       <circle cx="60" cy="34" r="23" fill="#FFD9C2" stroke="${INK}" stroke-width="2.4"/>
-      <path d="M36 36 C34 16 48 6 62 7 C78 8 88 20 84 38 C80 28 74 22 66 20 C62 26 52 30 42 30 C40 32 38 34 36 36Z" fill="#C46BEB" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M48 14 C56 10 66 10 72 14" fill="none" stroke="#E7A6FF" stroke-width="3" stroke-linecap="round"/>
+      <path d="M36 36 C34 16 48 6 62 7 C78 8 88 20 84 38 C80 28 74 22 66 20 C62 26 52 30 42 30 C40 32 38 34 36 36Z" style="fill:var(--mA,#C46BEB)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M48 14 C56 10 66 10 72 14" fill="none" style="stroke:var(--mH,#E7A6FF)" stroke-width="3" stroke-linecap="round"/>
       <path d="M78 14 l2.2 4.6 5 .6 -3.7 3.4 1 5 -4.5 -2.5 -4.5 2.5 1 -5 -3.7 -3.4 5 -.6Z" fill="#FFD45E" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
       <g class="c-eyes">${EYE(51, 37, 4.8, 6)}${EYE(69, 37, 4.8, 6)}</g>
       <g class="c-happy">${HAPPY(51, 38, 5)}${HAPPY(69, 38, 5)}</g>
@@ -1388,7 +1459,7 @@ const GAMES = {
             setProgress(caught, b); b.style.visibility = 'hidden';
             setTimeout(() => { b.remove(); spawn(lane, li); }, 500);
             if(caught >= 5){ done = true; say(L.caughtAll); later(finish, 1500); }
-            else { target = other(); say(pick(PRAISE)); later(() => ask(true), 200); }
+            else { target = other(); say(praise()); later(() => ask(true), 200); }
           } else { b.classList.add('nope'); missFx(null); say(L.catchWrong(target)); }
         };
         lane.appendChild(b);
@@ -1467,7 +1538,7 @@ const GAMES = {
             b.classList.add('splash'); sfx.splash(); ripple(cx, cy, pr.width * 1.1);
             particles(cx, cy - 10, { items:['💧','💧','💦','✨'], count:16, speed:320, up:.9, size:26 });
             mood(h, 'cheer', 1200); sfx.good();
-            say([pick(SPLASHES), pick(PRAISE)]);
+            say([pick(SPLASHES), praise()]);
             hops++; setProgress(hops, b);
             if(hops >= ROUNDS) later(() => { say(L.puddleDone); later(finish, 2200); }, 1200);
             else later(() => { locked = false; next(false); }, 1800);
@@ -1485,12 +1556,13 @@ const GAMES = {
       }
   }},
   trace: { title:'Trace the Trail', world:'meadow', icon:'✏️', guide:'🦄', custom:true,
-    start(){
-      const chars = shuffle(TRACE_CHARS).slice(0, 4);
-      let step = 0; renderDots(4);
+    start(opts = {}){
+      const chars = opts.chars || shuffle(TRACE_CHARS).slice(0, 4), N = chars.length;
+      let step = 0; renderDots(N);
       const play = $('#play');
-      const size = Math.max(240, Math.min(420, play.clientWidth - 40, play.clientHeight - 120));
-      $('#visual').innerHTML = `<div class="trace" style="width:${size}px;height:${size}px"><canvas id="tGuide"></canvas><canvas id="tInk"></canvas></div>`;
+      const size = Math.max(220, Math.min(420, play.clientWidth - 40, play.clientHeight - (opts.chars ? 210 : 120)));
+      const strip = opts.chars ? `<div class="namestrip" id="nstrip">${chars.map(c => `<span>${c}</span>`).join('')}</div>` : '';
+      $('#visual').innerHTML = `${strip}<div class="trace" style="width:${size}px;height:${size}px"><canvas id="tGuide"></canvas><canvas id="tInk"></canvas></div>`;
       const box = $('#options'); box.className = 'options';
       box.innerHTML = '<button class="btn alt" id="tClear">↺ Start over</button>';
       const dpr = window.devicePixelRatio || 1, g = $('#tGuide'), ink = $('#tInk');
@@ -1516,6 +1588,7 @@ const GAMES = {
       function ask(queue){
         done = false; clearInk(); const ch = chars[step];
         drawGuide(ch);
+        document.querySelectorAll('#nstrip span').forEach((s, i) => { s.classList.toggle('cur', i === step); s.classList.toggle('on', i < step); });
         setPrompt(`Trace the ${/\d/.test(ch) ? 'number' : 'letter'} ${ch}`, L.trace(ch), null, queue);
       }
       const pos = e => { const r = ink.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, cx:e.clientX, cy:e.clientY }; };
@@ -1539,12 +1612,22 @@ const GAMES = {
         for(let i = 3; i < d.length; i += 4) if(d[i] > 100){ if(maskData[i] > 100) hit++; else out++; }
         if(hit / maskCount > 0.6 && out < maskCount * 1.8){
           done = true; hitFx(ink.parentElement); step++; setProgress(step, ink.parentElement);
-          if(step >= 4) later(finish, 1500); else later(() => ask(false), 1600);
+          if(step >= N){
+            document.querySelectorAll('#nstrip span').forEach(s => { s.classList.remove('cur'); s.classList.add('on'); });
+            if(opts.doneLine){ say(opts.doneLine, true); later(() => { confetti(1500); mood(guideEl(), 'dance', 1800); }, 600); later(finish, 3200); }
+            else later(finish, 1500);
+          } else later(() => ask(false), 1600);
         }
       }
       $('#tClear').onclick = () => { if(!done){ clearInk(); say(L.tryAgain); } };
       const go = () => { if(t0 === token) ask(true); }, t0 = token;
       if(document.fonts && document.fonts.load) document.fonts.load(font(40)).then(go, go); else go();
+  }},
+  myname: { title:'My Name', world:'meadow', icon:'📝', guide:'🧚', custom:true,
+    start(){
+      const n = kidName();
+      say(L.nameStart(n), true);
+      GAMES.trace.start({ chars: nameLetters(n), doneLine: L.nameDone(n) });
   }},
   dress: { title:'Dress-Up', world:'meadow', icon:'👑', guide:'🧚', custom:true,
     start(){
@@ -1599,7 +1682,7 @@ const GAMES = {
           if(first.dataset.em === em){
             const f = first; first = null; found++;
             setTimeout(() => { f.classList.add('matched'); b.classList.add('matched'); hitFx(b, { quiet:true }); setProgress(found, b); }, 350);
-            if(found === 6) later(finish, 1600); else say([L.match, pick(PRAISE)]);
+            if(found === 6) later(finish, 1600); else say([L.match, praise()]);
           } else {
             busy = true; const f = first; first = null;
             say([nm(em), L.noMatch]);
@@ -1614,8 +1697,10 @@ const GAMES = {
   /* ----- Mermaid Lagoon ----- */
   shells: { title:'Seashell ABCs', world:'lagoon', icon:'🐚', guide:'🧜‍♀️',
     gen(){
-      const opts = shuffle('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')).slice(0, 3), t = pick(opts);
-      return { prompt:`Find the letter ${t}`, speech:L.letter(t), options: opts.map(l => opt(l, `letter ${l}`, l === t, 'shell')) };
+      const mine = [...new Set(kidName().toUpperCase().split(''))];
+      let opts = shuffle('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')).slice(0, 3), t = pick(opts), speech = L.letter(t);
+      if(Math.random() < 0.35){ t = pick(mine); opts = shuffle([t, ...shuffle('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(l => l !== t)).slice(0, 2)]); speech = L.letterKid(t, kidName()); }
+      return { prompt:`Find the letter ${t}`, speech, options: opts.map(l => opt(l, `letter ${l}`, l === t, 'shell')) };
   }},
   pearls: { title:'Pearl Count', world:'lagoon', icon:'🦪', guide:'🧜‍♀️',
     gen(){
@@ -1771,7 +1856,7 @@ const GAMES = {
             busy = true; level++;
             later(() => { hitFx(btns[i], { quiet:true }); setProgress(level, btns[i]); }, 350);
             if(level >= 4){ say(L.melodyDone); later(finish, 1900); }
-            else { seq.push(rand(0, 3)); later(() => { say([pick(PRAISE), L.listenAgain]); afterSpeech(play); }, 800); }
+            else { seq.push(rand(0, 3)); later(() => { say([praise(), L.listenAgain]); afterSpeech(play); }, 800); }
           }
         } else { busy = true; later(() => missFx(null), 250); later(() => { say(L.melodyOops); afterSpeech(play); }, 500); }
       }
@@ -1815,13 +1900,12 @@ const GAMES = {
   }}
 };
 Object.keys(GAMES).forEach(k => GAMES[k].intro = INTROS[k]);
-const MAP_ORDER = ['colors','snacks','word','shapes','paint','says','rhyme','dash','puddles','trace','dress','memory',
+const MAP_ORDER = ['colors','snacks','word','shapes','paint','says','rhyme','dash','puddles','trace','myname','dress','memory',
   'shells','pearls','phonics','bubbles','chests','patterns','sort','maze','melody','sizes','missing','shadow','feelings'];
 
 /* ===== medals ===== */
 const medalFor = n => [...MEDALS].reverse().find(m => (n || 0) >= m.at) || null;
 const unlockedOutfits = (count = stickers.length) => OUTFITS.filter(o => count >= o.at);
-let seenOutfits = store.get('rl-seen-outfits', []);
 const hasNewOutfit = () => unlockedOutfits().some(o => !seenOutfits.includes(o.id));
 
 /* ===== dress-up closet ===== */
@@ -1848,14 +1932,14 @@ function renderCloset(){
   });
   const n = unlockedOutfits().length;
   $('#closetNote').textContent = n === OUTFITS.length ? 'Every outfit is unlocked!' : `${n} of ${OUTFITS.length} outfits unlocked. Win stickers to unlock more!`;
-  seenOutfits = unlockedOutfits().map(o => o.id); store.set('rl-seen-outfits', seenOutfits);
+  seenOutfits = unlockedOutfits().map(o => o.id); store.set(K('seen-outfits'), seenOutfits);
 }
 function tapOutfit(o, b){
   if(stickers.length < o.at){ b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); sfx.bad(); say(L.locked); return; }
   const w = wearing[closetWho] = wearing[closetWho] || {};
   const off = w[o.slot] === o.id;
   if(off) delete w[o.slot]; else w[o.slot] = o.id;
-  store.set('rl-wear', wearing);
+  store.set(K('wear'), wearing);
   renderCloset();
   const ch = $('#mirror .char');
   if(off){ sfx.pop(); say(L.takeOff); }
@@ -1893,7 +1977,7 @@ function renderScene(){
     tray.appendChild(b);
   });
 }
-const saveScenes = () => store.set('rl-scenes', scenes);
+const saveScenes = () => store.set(K('scenes'), scenes);
 function addPlaced(p, fresh){
   const scene = $('#scene'), trash = $('#trash'), el = document.createElement('span');
   el.className = 'placed'; el.textContent = p.s; el.style.left = p.x + '%'; el.style.top = p.y + '%';
@@ -1931,23 +2015,38 @@ function openGrown(){
   $('#gateStep').hidden = false; $('#backupStep').hidden = true; $('#backupMsg').textContent = '';
   $('#grown').classList.add('show'); setTimeout(() => $('#gateIn').focus(), 100);
 }
+// backup code holds both girls: RL2-<base64 json>; older RL1 codes restore to both girls
+function packKid(k){
+  const g = (f, d) => store.get(`rl-${k}-${f}`, d);
+  const sc = g('scenes', { meadow:[], lagoon:[] });
+  const pk = a => (a || []).map(p => [STICKERS.indexOf(p.s), Math.round(p.x), Math.round(p.y)]).filter(x => x[0] >= 0);
+  return { s: g('stickers', []).map(x => STICKERS.indexOf(x)).filter(i => i >= 0), p: g('plays', {}), w: g('wear', {}), sc: { m: pk(sc.meadow), l: pk(sc.lagoon) } };
+}
 function backupCode(){
-  const sc = k => scenes[k].map(p => [STICKERS.indexOf(p.s), Math.round(p.x), Math.round(p.y)]).filter(x => x[0] >= 0);
-  const data = { v:1, s: stickers.map(x => STICKERS.indexOf(x)).filter(i => i >= 0), p: plays, w: wearing, sc: { m: sc('meadow'), l: sc('lagoon') } };
-  return 'RL1-' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  const kids = {}; Object.keys(KIDS).forEach(k => kids[k] = packKid(k));
+  return 'RL2-' + btoa(unescape(encodeURIComponent(JSON.stringify({ v:2, kids }))));
+}
+function unpackKid(k, d){
+  if(!d || !Array.isArray(d.s)) return null;
+  const st = [...new Set(d.s.map(i => STICKERS[i]).filter(Boolean))];
+  const pl = {}; Object.entries(d.p || {}).forEach(([g, n]) => { if(GAMES[g] && n > 0) pl[g] = Math.min(999, n | 0); });
+  const wr = {}; Object.entries(d.w || {}).forEach(([c, w]) => { if(!CHAR_NAMES[c]) return; wr[c] = {};
+    Object.entries(w || {}).forEach(([slot, id]) => { const o = OUTFITS.find(x => x.id === id); if(o && o.slot === slot) wr[c][slot] = id; }); });
+  const sc = a => (a || []).map(([i, x, y]) => ({ s: STICKERS[i], x: +x, y: +y })).filter(p => p.s && isFinite(p.x) && isFinite(p.y)).slice(0, 40);
+  const pd = {}; Object.keys(pl).forEach(g => pd[g] = true);
+  store.set(`rl-${k}-stickers`, st); store.set(`rl-${k}-plays`, pl); store.set(`rl-${k}-played`, pd); store.set(`rl-${k}-wear`, wr);
+  store.set(`rl-${k}-scenes`, { meadow: sc(d.sc && d.sc.m), lagoon: sc(d.sc && d.sc.l) });
+  return st.length;
 }
 function restoreFrom(code){
   try{
-    const d = JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/^RL1-/, '').replace(/\s+/g, '')))));
-    if(d.v !== 1 || !Array.isArray(d.s)) return false;
-    const st = [...new Set(d.s.map(i => STICKERS[i]).filter(Boolean))];
-    const pl = {}; Object.entries(d.p || {}).forEach(([k, n]) => { if(GAMES[k] && n > 0) pl[k] = Math.min(999, n | 0); });
-    const wr = {}; Object.entries(d.w || {}).forEach(([c, w]) => { if(CHAR_NAMES[c]) wr[c] = {}; Object.entries(w || {}).forEach(([slot, id]) => { const o = OUTFITS.find(x => x.id === id); if(o && o.slot === slot && wr[c]) wr[c][slot] = id; }); });
-    const sc = a => (a || []).map(([i, x, y]) => ({ s: STICKERS[i], x: +x, y: +y })).filter(p => p.s && isFinite(p.x) && isFinite(p.y)).slice(0, 40);
-    const pd = {}; Object.keys(pl).forEach(k => pd[k] = true);
-    store.set('rl-stickers', st); store.set('rl-plays', pl); store.set('rl-played', pd); store.set('rl-wear', wr);
-    store.set('rl-scenes', { meadow: sc(d.sc && d.sc.m), lagoon: sc(d.sc && d.sc.l) });
-    return st.length;
+    const raw = code.trim().replace(/\s+/g, ''), m = raw.match(/^RL([12])-(.+)$/);
+    if(!m) return false;
+    const d = JSON.parse(decodeURIComponent(escape(atob(m[2]))));
+    const out = [];
+    if(d.v === 2 && d.kids) Object.keys(KIDS).forEach(k => { const n = unpackKid(k, d.kids[k]); if(n != null) out.push(`${KIDS[k].name}: ${n}`); });
+    else if(d.v === 1) Object.keys(KIDS).forEach(k => { const n = unpackKid(k, d); if(n != null) out.push(`${KIDS[k].name}: ${n}`); });
+    return out.length ? out.join(', ') : false;
   }catch(e){ return false; }
 }
 $('#grownBtn').onclick = () => { sfx.tap(); openGrown(); };
@@ -1966,7 +2065,7 @@ $('#copyCode').onclick = () => {
 $('#restoreCode').onclick = () => {
   const n = restoreFrom($('#backupIn').value);
   if(n === false){ $('#backupMsg').textContent = "That code didn't work. Check that you pasted the whole thing."; return; }
-  $('#backupMsg').textContent = `Restored! ${n} sticker${n === 1 ? '' : 's'}. Reloading…`;
+  $('#backupMsg').textContent = `Restored! Stickers for ${n}. Reloading…`;
   setTimeout(() => location.reload(), 1200);
 };
 
@@ -2186,20 +2285,20 @@ function answer(b, ok){
   if(ok){
     locked = true; b.classList.add('right'); hitFx(b);
     if(curQ && curQ.onHit) curQ.onHit(b);
-    say(pick(PRAISE)); qIndex++; setProgress(qIndex, b);
+    say(praise()); qIndex++; setProgress(qIndex, b);
     later(() => { locked = false; nextQ(); }, 1800);
   } else { missFx(b); say(L.oops); say(lastShort, true); }
 }
 function finish(){
-  played[curId] = true; store.set('rl-played', played);
+  played[curId] = true; store.set(K('played'), played);
   const before = stickers.length, medalBefore = medalFor(plays[curId]);
-  plays[curId] = (plays[curId] || 0) + 1; store.set('rl-plays', plays);
+  plays[curId] = (plays[curId] || 0) + 1; store.set(K('plays'), plays);
   const medalAfter = medalFor(plays[curId]);
   const missing = STICKERS.filter(s => !stickers.includes(s));
   let s, line;
   if(missing.length){
-    s = pick(missing); stickers.push(s); store.set('rl-stickers', stickers);
-    $('#rewardTitle').textContent = 'New sticker!'; $('#rewardText').textContent = "It's in your sticker book."; line = L.won(nm(s));
+    s = pick(missing); stickers.push(s); store.set(K('stickers'), stickers);
+    $('#rewardTitle').textContent = 'New sticker!'; $('#rewardText').textContent = "It's in your sticker book."; line = L.wonKid(kidName(), nm(s));
   } else {
     s = pick(STICKERS); $('#rewardTitle').textContent = 'Super star!'; $('#rewardText').textContent = 'Your sticker book is full!'; line = L.allStickers;
   }
@@ -2222,7 +2321,7 @@ function goMap(e){
   wipe(() => {
     leaveGame(); document.body.dataset.world = 'meadow';
     $('#mapGuideChar').innerHTML = charHTML('twinkle', 'clamp(64px,11vmin,96px)', '', true); buildMap();
-    show('map'); scrollToNext(false); mapSay(pick(L.mapLines));
+    show('map'); scrollToNext(false); mapSay(Math.random() < 0.5 ? L.mapKid(kidName()) : pick(L.mapLines));
   }, x, y);
 }
 $('#voiceClose').onclick = hideVoiceNote;
@@ -2257,12 +2356,7 @@ $('#startBtn').onclick = () => {
   if('speechSynthesis' in window && !CAN_FETCH){ try{ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }catch(e){} }
   if(!soundOn){ soundOn = true; store.set('rl-sound', true); }
   sfx.fanfare();
-  wipe(() => {
-    $('#start').classList.add('hide'); renderMap(); scrollToNext(false);
-    $('#mapGuide').textContent = L.mapHi;
-    const g = $('#mapGuideChar .char'); if(g) mood(g, 'wave', 1500);
-    say(L.welcome); startMusic(); warmClips();
-  });
+  wipe(() => { $('#start').classList.add('hide'); showPicker(); startMusic(); warmClips(); });
 };
 let resizeT = 0;
 addEventListener('resize', () => {
@@ -2282,6 +2376,41 @@ $('#cast').innerHTML = charHTML('sparkle', 'clamp(130px,26vmin,220px)') + charHT
 buildMap();
 renderMap();
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+/* ===== Claire or Isla ===== */
+function applyKid(){
+  Object.keys(KIDS).forEach(k => document.body.classList.toggle('k-' + k, k === kid));
+  $('#kidBtn').innerHTML = charHTML(KIDS[kid].char, '44px', 't-' + kid) + `<b>${kidName()}</b>`;
+}
+function showPicker(){
+  hush();
+  const box = $('#kids'); box.innerHTML = '';
+  Object.entries(KIDS).forEach(([k, info]) => {
+    const b = document.createElement('button');
+    b.className = 'kidcard ' + k; b.setAttribute('aria-label', info.name);
+    b.innerHTML = charHTML(info.char, '', 't-' + k) + `<b>${info.name}</b><small>${store.get(`rl-${k}-stickers`, []).length} stickers</small>`;
+    b.onclick = () => pickKid(k, b);
+    box.appendChild(b);
+  });
+  $('#who').classList.add('show');
+  say(L.whoPlaying);
+}
+function pickKid(k, btn){
+  kid = k; store.set('rl-kid', k); loadProfile();
+  sfx.fanfare(); mood(btn.querySelector('.char'), 'cheer', 1200);
+  const c = center(btn); particles(c.x, c.y, { count:18 });
+  setTimeout(() => wipe(() => {
+    $('#who').classList.remove('show');
+    applyKid(); buildMap(); show('map'); scrollToNext(false);
+    $('#mapGuide').textContent = `Hi ${kidName()}! Tap a picture to play!`;
+    const g = $('#mapGuideChar .char'); if(g) mood(g, 'wave', 1500);
+    const hero = document.querySelector(`.hero[data-hero="${KIDS[k].char}"] .char`); if(hero) mood(hero, 'wave', 1600);
+    const first = !store.get('rl-welcomed', false); store.set('rl-welcomed', true);
+    say(first ? [L.hiKid(kidName()), L.welcome] : L.hiKid(kidName()));
+  }), 500);
+}
+$('#kidBtn').onclick = () => { unlockAudio(); sfx.pop(); showPicker(); };
+applyKid();
 
 </script>
 </body>
