@@ -520,6 +520,8 @@ body.k-isla{ --coral:#FF5FA8 }
 .codepad .undo{background:#EDE3FF}
 .codepad .go{background:#3DC46E;color:#fff;font-weight:800;font-size:clamp(22px,3.6vmin,30px);padding:0 20px}
 .visual:has(.cgrid){width:100%}
+.turn-help{font-size:16px !important;opacity:.75;margin-top:10px !important}
+#turnSkip{margin-top:14px;font-size:18px;min-height:50px}
 </style>
 </head>
 <body data-world="meadow">
@@ -638,6 +640,8 @@ body.k-isla{ --coral:#FF5FA8 }
     <div class="turn-tab"><span class="turn-screen">🌈</span></div>
     <h2>Turn me sideways!</h2>
     <p>Rainbow Lagoon plays best with the tablet on its side.</p>
+    <p class="turn-help">Won't turn? Check that rotation lock is off.</p>
+    <button class="btn alt" id="turnSkip">Play upright anyway</button>
   </div>
 </div>
 
@@ -2244,12 +2248,14 @@ $('#restoreCode').onclick = () => {
 /* ===== layout: landscape tablet first, portrait phone as a fallback ===== */
 let LAND = innerWidth > innerHeight;
 // a tablet held upright gets a "turn me sideways" screen; phones still work upright
+let turnSkipped = false;
 function checkTurn(){
   const tablet = Math.min(screen.width, screen.height) >= 600;
   const upright = innerHeight > innerWidth;
   const was = document.body.classList.contains('turn-me');
-  document.body.classList.toggle('turn-me', tablet && upright);
-  if(tablet && upright && !was) hush();
+  const show = tablet && upright && !turnSkipped;
+  document.body.classList.toggle('turn-me', show);
+  if(show && !was) hush();
 }
 function lockLandscape(){
   try{ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }catch(e){}
@@ -2594,6 +2600,8 @@ function pickKid(k, btn){
 }
 $('#kidBtn').onclick = () => { unlockAudio(); sfx.pop(); showPicker(); };
 applyKid();
+
+$('#turnSkip').onclick = () => { turnSkipped = true; checkTurn(); sfx.pop(); };
 
 </script>
 </body>
