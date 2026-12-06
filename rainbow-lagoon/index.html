@@ -448,6 +448,19 @@ body.port .outfits{grid-template-columns:repeat(4,1fr)}
 .grown-card textarea{font-family:ui-monospace,monospace;font-size:13px;resize:none}
 .grown-card .row{display:flex;gap:10px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .grown-card .msg{font-weight:700;min-height:1.3em}
+
+/* ---------- tablet held upright: ask to turn it ---------- */
+#turn{position:fixed;inset:0;z-index:60;display:none;place-items:center;text-align:center;padding:24px;
+  background:linear-gradient(var(--sky2),var(--sky) 55%,var(--lagoon) 55%,var(--lagoon2))}
+body.turn-me #turn{display:grid}
+.turn-card{background:var(--pearl);color:var(--ink);border-radius:44px;padding:28px 30px 26px;width:min(100%,560px);box-shadow:0 10px 0 rgba(59,37,102,.25)}
+.turn-cast{display:flex;justify-content:center;gap:10px;margin-top:-90px}
+.turn-tab{width:120px;height:170px;margin:18px auto 10px;border-radius:22px;border:10px solid var(--ink);background:#E9F8FF;display:grid;place-items:center;
+  animation:turnit 2.4s cubic-bezier(.6,0,.4,1) infinite}
+.turn-screen{font-size:54px}
+@keyframes turnit{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+.turn-card h2{margin:6px 0 4px;font-size:clamp(34px,6vmin,52px);font-weight:800}
+.turn-card p{margin:0;font-size:clamp(18px,2.8vmin,24px)}
 </style>
 </head>
 <body data-world="meadow">
@@ -551,6 +564,15 @@ body.port .outfits{grid-template-columns:repeat(4,1fr)}
       <p class="msg" id="backupMsg"></p>
       <div class="row"><button class="btn alt" id="restoreCode">Restore</button><button class="btn alt" id="grownClose">Close</button></div>
     </div>
+  </div>
+</div>
+
+<div id="turn" role="dialog" aria-label="Turn the tablet sideways">
+  <div class="turn-card">
+    <div class="turn-cast" id="turnCast"></div>
+    <div class="turn-tab"><span class="turn-screen">🌈</span></div>
+    <h2>Turn me sideways!</h2>
+    <p>Rainbow Lagoon plays best with the tablet on its side.</p>
   </div>
 </div>
 
@@ -1950,7 +1972,19 @@ $('#restoreCode').onclick = () => {
 
 /* ===== layout: landscape tablet first, portrait phone as a fallback ===== */
 let LAND = innerWidth > innerHeight;
+// a tablet held upright gets a "turn me sideways" screen; phones still work upright
+function checkTurn(){
+  const tablet = Math.min(screen.width, screen.height) >= 600;
+  const upright = innerHeight > innerWidth;
+  const was = document.body.classList.contains('turn-me');
+  document.body.classList.toggle('turn-me', tablet && upright);
+  if(tablet && upright && !was) hush();
+}
+function lockLandscape(){
+  try{ if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }catch(e){}
+}
 function setLayout(){
+  checkTurn();
   LAND = innerWidth > innerHeight;
   document.body.classList.toggle('land', LAND); document.body.classList.toggle('port', !LAND);
 }
@@ -2219,7 +2253,7 @@ $('#musicBtn').onclick = () => {
 $('#againBtn').onclick = e => { $('#overlay').classList.remove('show'); sfx.pop(); startGame(curId, e); };
 $('#mapBtn').onclick = e => { $('#overlay').classList.remove('show'); sfx.pop(); goMap(e); };
 $('#startBtn').onclick = () => {
-  unlockAudio();
+  unlockAudio(); lockLandscape();
   if('speechSynthesis' in window && !CAN_FETCH){ try{ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }catch(e){} }
   if(!soundOn){ soundOn = true; store.set('rl-sound', true); }
   sfx.fanfare();
@@ -2232,6 +2266,7 @@ $('#startBtn').onclick = () => {
 };
 let resizeT = 0;
 addEventListener('resize', () => {
+  checkTurn();
   clearTimeout(resizeT);
   resizeT = setTimeout(() => {
     const was = LAND; setLayout();
@@ -2242,6 +2277,7 @@ addEventListener('resize', () => {
 setLayout();
 rainbowTitle($('#mapTitle')); rainbowTitle($('#startTitle')); rainbowTitle($('#closetTitle'));
 $('#mapGuideChar').innerHTML = charHTML('twinkle', 'clamp(64px,11vmin,96px)', '', true);
+$('#turnCast').innerHTML = charHTML('sparkle', '120px', 'wave') + charHTML('marina', '110px', 'wave');
 $('#cast').innerHTML = charHTML('sparkle', 'clamp(130px,26vmin,220px)') + charHTML('twinkle', 'clamp(100px,19vmin,160px)') + charHTML('marina', 'clamp(120px,24vmin,200px)');
 buildMap();
 renderMap();
