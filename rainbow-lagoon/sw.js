@@ -1,27 +1,36 @@
-// Rainbow Lagoon offline cache. Bump VERSION whenever index.html changes.
-const VERSION = 'rl-v10';
+// Rainbow Lagoon offline cache. Bump VERSION whenever anything but audio changes.
+const VERSION = 'rl-v11';
+const AUDIO = 'rl-audio'; // voice clips are named by their content, so they survive updates
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // cache:'reload' skips the browser's own saved copy, which can be out of date
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE.map(u => new Request(u, { cache:'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const old = (await caches.keys()).filter(k => k !== VERSION && k !== AUDIO && k.startsWith('rl-'));
+    await Promise.all(old.map(k => caches.delete(k)));
+    await self.clients.claim();
+    // pages from v10 and earlier can't refresh themselves, so do it for them
+    if (old.some(k => /^rl-v([1-9]|10)$/.test(k)))
+      for (const c of await self.clients.matchAll({ type:'window' })) c.navigate(c.url).catch(() => {});
+  })());
 });
+const keep = (name, req, r) => { const copy = r.clone(); caches.open(name).then(c => c.put(req, copy)); return r; };
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // The game page: try the network first so updates show up, fall back to the saved copy offline.
+  if (url.pathname.endsWith('/sw.js')) return; // "Check for updates" must see the real thing
+  // The game page: always the newest when online, the saved copy when offline.
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
-      .catch(() => caches.match('./index.html')));
+    e.respondWith(fetch(req.url, { cache:'no-cache' }).then(r => r.ok ? keep(VERSION, './index.html', r) : r).catch(() => caches.match('./index.html')));
     return;
   }
-  // Everything else (icons, the rounded font): saved copy first, then network.
-  if (url.pathname.includes('/audio/') || url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
-      if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
-      return r;
-    })));
+  // Everything else (voice, pictures, icons, the rounded font): saved copy first, then network.
+  if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+    const audio = url.pathname.includes('/audio/');
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req, audio || url.origin !== location.origin ? {} : { cache:'no-cache' })
+      .then(r => r.ok || r.type === 'opaque' ? keep(audio ? AUDIO : VERSION, req, r) : r)));
   }
 });

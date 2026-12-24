@@ -647,6 +647,10 @@ body.port .saved{left:2%}.port .free{font-size:11cqw}
 .stop .name{margin-top:-14px;position:relative;z-index:1;border:3px solid var(--coral)}
 .stop.lag .name{border-color:#fff}.stop.next .name{border-color:var(--gold)}
 .stop .done{z-index:2}
+
+.upd{margin-top:12px;background:#EDE3FF;border-radius:999px;padding:8px 20px;min-height:46px;font-weight:700;font-size:16px;box-shadow:0 3px 0 rgba(59,37,102,.2)}
+.upd:disabled{opacity:.5}
+#start #updMsg{margin-top:8px}
 </style>
 </head>
 <body data-world="meadow">
@@ -784,6 +788,8 @@ body.port .saved{left:2%}.port .free{font-size:11cqw}
       <p>Turn your sound on and tap Play!</p>
       <button class="btn main playbtn" id="startBtn">▶ Play</button>
       <p class="tip">Works best on a tablet turned sideways.</p>
+      <button class="upd" id="updBtn">↻ Check for updates</button>
+      <p class="tip" id="updMsg" role="status">Version 11</p>
     </div>
   </div>
 </div>
@@ -3020,6 +3026,7 @@ function finish(){
 
 /* ===== wiring ===== */
 function goMap(e){
+  if(updateReady){ location.reload(); return; }
   const [x, y] = evPoint(e);
   wipe(() => {
     leaveGame(); document.body.dataset.world = 'meadow';
@@ -3078,7 +3085,16 @@ $('#turnCast').innerHTML = charHTML('sparkle', '120px', 'wave') + charHTML('mari
 $('#cast').innerHTML = charHTML('sparkle', 'clamp(130px,26vmin,220px)') + charHTML('twinkle', 'clamp(100px,19vmin,160px)') + charHTML('marina', 'clamp(120px,24vmin,200px)');
 buildMap();
 renderMap();
-if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* ===== updates: refresh by itself when a new version arrives, but never in the middle of a game ===== */
+let updateReady = false;
+function applyUpdate(){ if(updateReady && !$('#game').classList.contains('active') && !$('#closet').classList.contains('active') && !$('#book').classList.contains('active')) location.reload(); }
+if('serviceWorker' in navigator && location.protocol === 'https:'){
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if(had){ updateReady = true; applyUpdate(); } });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {}));
+}
 
 /* ===== Claire or Isla ===== */
 function applyKid(){
@@ -3122,6 +3138,24 @@ $('#turnFix').onclick = async () => {
   unlockAudio(); sfx.pop();
   const ok = await lockLandscape();
   setTimeout(() => { if(!ok || innerHeight > innerWidth) $('#turnHelp').textContent = "This tablet won't let me turn. Turn on Auto-rotate, or play upright."; checkTurn(); }, 600);
+};
+
+/* "Check for updates" on the start screen */
+const APP_VER = 11;
+$('#updBtn').onclick = async () => {
+  const b = $('#updBtn'), msg = $('#updMsg'); b.disabled = true; msg.textContent = 'Checking…';
+  try{
+    const r = await fetch('sw.js?t=' + Date.now(), { cache:'no-store' }); if(!r.ok) throw 0;
+    const m = (await r.text()).match(/'rl-v(\d+)'/), v = m ? +m[1] : APP_VER;
+    if(v > APP_VER){
+      msg.textContent = `Getting version ${v}…`;
+      const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+      if(reg) await reg.update().catch(() => {});
+      setTimeout(() => location.reload(), 1500); return;
+    }
+    msg.textContent = `You have the newest version (${APP_VER}).`;
+  }catch(e){ msg.textContent = `Couldn't check. Is the internet on? (Version ${APP_VER})`; }
+  b.disabled = false;
 };
 
 </script>
