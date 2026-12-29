@@ -22,6 +22,8 @@ import json, os, re, sys, urllib.request, urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import navs
+
 ET = ZoneInfo("America/New_York")
 HOLIDAYS = {"2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25",
             "2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24"}
@@ -183,6 +185,7 @@ for h in holdings:
     if q:
         day += q["d"] * sh
 total = inv + cash
+put = navs.money_in(S); gain = inv - cost if put is None else total - put
 print(f"{now:%a %H:%M} ET — account {money(total)}, day {signed(day)}")
 
 # ---------------------------------------------------------------- evaluate
@@ -226,7 +229,7 @@ for a in pending:
 
 if want_summary:
     base = total - day
-    messages.append(f"Close: {money(total)} · today {signed(day)} ({pct(day / base * 100 if base else 0)}) · total gain {signed(inv - cost)}")
+    messages.append(f"Close: {money(total)} · today {signed(day)} ({pct(day / base * 100 if base else 0)}) · total gain {signed(gain)}")
     S["lastSummary"] = today
 
 if not messages and not anchored and not rearmed:
