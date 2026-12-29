@@ -258,7 +258,7 @@ body.home-tab.mobile .panel .stats span{font-size:11px}
 
 /* ---------- modal ---------- */
 .modal{position:fixed;inset:0;background:rgba(24,35,31,.4);display:flex;align-items:center;justify-content:center;padding:16px;z-index:40}
-.modal .box{background:var(--paper);border-radius:var(--r-lg);padding:20px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal .box{background:var(--paper);max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:var(--r-lg);padding:20px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .modal h2{margin-bottom:14px}
 .modal .grid{margin-bottom:14px}
 .modal .foot{display:flex;justify-content:flex-end;gap:8px}
@@ -442,6 +442,13 @@ body.home-tab.mobile .panel .stats span{font-size:11px}
     <h3>Daily change</h3>
     <div id="dailyChart" style="width:100%;height:180px"></div>
   </div>
+  <div class="card" id="depCard" style="display:none">
+    <h2>Deposits</h2>
+    <div class="stats6" id="depStats"></div>
+    <p class="note" id="depNote"></p>
+    <div class="tbl-wrap"><table id="depTbl" style="min-width:0"></table></div>
+    <details style="margin-top:10px;font-size:14px"><summary>Every deposit</summary><div class="tbl-wrap"><table id="depAll" style="min-width:0"></table></div></details>
+  </div>
   <div class="card">
     <h2>Realized gains</h2>
     <p class="note">Sales are matched against lots first-in, first-out.</p>
@@ -489,6 +496,15 @@ body.home-tab.mobile .panel .stats span{font-size:11px}
     <div class="grid g2"><label class="field">ntfy topic<input id="sNtfy" autocomplete="off" placeholder="e.g. ledger-abc123"></label></div>
   </div>
   <div class="card">
+    <h2>Import from Fidelity</h2>
+    <p class="note">Load your Fidelity history file to set your shares, purchase dates, cash and deposits exactly. On fidelity.com: <b>Activity &amp; Orders → History</b>, pick one account and a date range covering everything, then download the CSV. You'll see what changes before anything is saved. The file is read on this device and isn't uploaded; the transactions are saved with your other data (and in your private Gist if sync is on), without your account number.</p>
+    <div class="row">
+      <label class="btn primary">Choose CSV file<input type="file" id="fidFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" style="display:none" onchange="importFidelity(this)"></label>
+      <button class="btn" id="fidUndo" style="display:none" onclick="undoFidelity()">Undo last import</button>
+    </div>
+    <p class="note" id="fidStatus" style="margin-top:8px"></p>
+  </div>
+  <div class="card">
     <h2>Backup</h2>
     <p class="note">The download holds holdings, cash, history, alerts and the projection plan — not your API keys or tokens.</p>
     <div class="row">
@@ -516,6 +532,7 @@ body.home-tab.mobile .panel .stats span{font-size:11px}
 const LS_KEY='ledger.v1';
 const SEED={
   holdings:[], cash:0, sold:[], alerts:[], log:[],
+  fid:null,   // Fidelity import: {tx:[{d,k,t,q,p,a}],at}; k = dep | buy | sell | inc | split, a = effect on cash
   plan:{contribs:[],assume:{}},
   cfg:{provider:'alpaca',finnhub:'',alpacaKey:'',alpacaSecret:'',gistToken:'',gistId:'',ntfy:'',refresh:30,proj:{years:20,target:0,scen:'base'}},
   updatedAt:0
@@ -876,7 +893,7 @@ function render(){
   $('#setupText').textContent=missing.length?missing.map((m,i)=>(i?' and ':'')+m).join('').replace(/^./,c=>c.toUpperCase())+'.':'';
   $('#setupNotice').querySelector('h3').textContent=missing.length===2?'Two things to finish setup':'One thing to finish setup';
 
-  renderHome(T); if(detailSym&&!document.activeElement?.closest('#sheet')) renderDetail(); renderTable(T); renderCards(T); renderAlloc(T); renderAlerts(); renderSold(); renderProj(); renderHist(); renderSettings();
+  renderHome(T); if(detailSym&&!document.activeElement?.closest('#sheet')) renderDetail(); renderTable(T); renderCards(T); renderAlloc(T); renderAlerts(); renderSold(); renderDeposits(); renderProj(); renderHist(); renderSettings();
 }
 
 function renderHome(T){
@@ -1046,14 +1063,12 @@ async function commitTrade(side,t){
   if(side==='buy'){
     if(t) h=S.holdings.find(x=>x.t===t);
     else { const sym=$('#tSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,''); if(!sym) return alert('Enter a symbol.'); h=S.holdings.find(x=>x.t===sym); if(!h){h={t:sym,name:($('#tName').value||'').trim(),lots:[]};S.holdings.push(h); if(!h.name) lookupName(sym).then(n=>{if(n){h.name=n;save(false);}}); } }
-    h.lots.push({d,q:qy,p:px});
+    h.lots.push({d,q:qy,p:px}); addTx({d,k:'buy',t:h.t,q:qy,p:px,a:-qy*px},useCash);
     if(useCash) S.cash=Math.round((S.cash-qy*px)*100)/100;
   } else {
     h=S.holdings.find(x=>x.t===t); if(qy>shares(h)+1e-9) return alert('You only hold '+fmt(shares(h),3)+' shares.');
-    let rem=qy, cost=0; h.lots.sort((a,b)=>a.d<b.d?-1:1);
-    for(const l of h.lots){ if(rem<=1e-9)break; const take=Math.min(l.q,rem); cost+=take*l.p; l.q-=take; rem-=take; }
-    h.lots=h.lots.filter(l=>l.q>1e-9);
-    S.sold.push({t,d,q:qy,p:px,cost,gain:qy*px-cost});
+    const {cost,used}=takeLots(h,qy);
+    S.sold.push({t,d,q:qy,p:px,cost,gain:qy*px-cost,l:used}); addTx({d,k:'sell',t,q:qy,p:px,a:qy*px},useCash);
     if(useCash) S.cash=Math.round((S.cash+qy*px)*100)/100;
     if(!h.lots.length){ S.holdings=S.holdings.filter(x=>x!==h); delete Q[t]; }
   }
@@ -1081,11 +1096,13 @@ function openCash(){
   modal(`<h2>Cash</h2><div class="grid g2">
     <label class="field">Balance ($)<input id="cBal" type="number" step="0.01" value="${S.cash.toFixed(2)}"></label>
     <label class="field">Or add / remove ($)<input id="cAdj" type="number" step="0.01" placeholder="+ deposit, − withdrawal"></label></div>
-    <p class="note">Enter a new balance, or an amount to add (positive) or take out (negative).</p>
+    <p class="note">Enter a new balance, or an amount to add (positive) or take out (negative).${S.fid?' Use add / remove for deposits and withdrawals so they count in your deposit history.':''}</p>
     <div class="foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="commitCash()">Save cash</button></div>`);
 }
 function commitCash(){
-  const adj=$('#cAdj').value; S.cash=adj!==''?S.cash+(+adj||0):(+$('#cBal').value||0); S.cash=Math.round(S.cash*100)/100; closeModal(); save();
+  const adj=$('#cAdj').value, was=S.cash; S.cash=adj!==''?S.cash+(+adj||0):(+$('#cBal').value||0); S.cash=Math.round(S.cash*100)/100;
+  if(S.cash!==was) addTx({d:today(),k:adj!==''?'dep':'inc',a:S.cash-was},true);   // a corrected balance is interest or dividends, not a deposit
+  closeModal(); save();
 }
 
 /* ===================================================================
@@ -1250,37 +1267,180 @@ function logValue(){
   if(S.log.length>2000) S.log.splice(0,S.log.length-2000);
   localStorage.setItem(LS_KEY,JSON.stringify(S));
 }
+/* ===================================================================
+   FIDELITY IMPORT
+=================================================================== */
+// oldest lots first; returns what was sold so the history chart knows when it was bought
+function takeLots(h,qty){
+  let rem=qty, cost=0; const used=[]; h.lots.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  for(const l of h.lots){ if(rem<=1e-9)break; const take=Math.min(l.q,rem); cost+=take*l.p; used.push({d:l.d,q:take,p:l.p}); l.q-=take; rem-=take; }
+  h.lots=h.lots.filter(l=>l.q>1e-9); return {cost,used,short:rem};
+}
+const cents=n=>Math.round(n*100)/100;
+// keep trades typed in by hand in step with the imported history
+function addTx(x,cash){ if(!S.fid) return; x.a=cents(x.a); S.fid.tx.push(x); if(!cash) S.fid.tx.push({d:x.d,k:'dep',a:-x.a}); }
+// deposits (+) and withdrawals (−); positions that aren't in the imported account count as money put in when bought
+function accountFlows(){
+  const mine=new Set(S.fid.tx.map(x=>x.t).filter(Boolean)), f=S.fid.tx.filter(x=>x.k==='dep').map(x=>({d:x.d,a:x.a}));
+  for(const h of S.holdings) if(!mine.has(h.t)) for(const l of h.lots) f.push({d:l.d,a:l.q*l.p});
+  return f.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+}
+function parseCSV(txt){
+  const rows=[]; let row=[],c='',q=false;
+  for(let i=0;i<txt.length;i++){ const ch=txt[i];
+    if(q){ if(ch==='"'){ if(txt[i+1]==='"'){c+='"';i++;} else q=false; } else c+=ch; }
+    else if(ch==='"') q=true; else if(ch===','){ row.push(c); c=''; }
+    else if(ch==='\n'||ch==='\r'){ if(ch==='\r'&&txt[i+1]==='\n') i++; row.push(c); rows.push(row); row=[]; c=''; }
+    else c+=ch; }
+  if(c||row.length){ row.push(c); rows.push(row); } return rows;
+}
+const FID_SYM={BRKB:'BRK.B',BRKA:'BRK.A',BFB:'BF.B',BFA:'BF.A'};
+// → {tx (oldest first), opening cash or null, end {bal, a} , names, odd [rows we can't apply]}
+function parseFidelity(txt){
+  const rows=parseCSV(txt.replace(/^\uFEFF/,'')), hi=rows.findIndex(r=>/^run date$/i.test((r[0]||'').trim()));
+  if(hi<0) throw new Error("That doesn't look like a Fidelity history file. It should have a \"Run Date\" column.");
+  const head=rows[hi].map(x=>x.trim().toLowerCase()), col=n=>head.findIndex(x=>x.startsWith(n));
+  const ix={act:col('action'),sym:col('symbol'),desc:col('description'),price:col('price'),qty:col('quantity'),amt:col('amount'),bal:col('cash balance'),acct:col('account')};
+  if(ix.act<0||ix.sym<0||ix.qty<0||ix.amt<0) throw new Error('This Fidelity file is missing columns the import needs (Action, Symbol, Quantity, Amount).');
+  const num=s=>{ s=String(s??'').replace(/[$,\s]/g,''); return s!==''&&isFinite(s)?+s:null; };
+  const list=[]; for(const r of rows.slice(hi+1)){ const m=/^\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(r[0]||''); if(m) list.push({r,d:`${m[3]}-${m[1]}-${m[2]}`}); }
+  if(!list.length) throw new Error('No transactions found in that file.');
+  if(ix.acct>=0&&new Set(list.map(x=>x.r[ix.acct])).size>1) throw new Error('This file covers more than one account. Download the history for a single account and try again.');
+  if(list[0].d>=list[list.length-1].d) list.reverse();   // Fidelity lists newest first
+  const tx=[],odd=[],names={}; let opening=null,run=0,check=null;
+  list.forEach(({r,d},i)=>{
+    const act=(r[ix.act]||'').trim(), A=act.toUpperCase(), raw=(r[ix.sym]||'').trim().toUpperCase(), t=FID_SYM[raw]||raw;
+    const q=num(r[ix.qty])||0, a=num(r[ix.amt])||0, bal=ix.bal>=0?num(r[ix.bal]):null, px=ix.price>=0?num(r[ix.price]):null;
+    const asof=/ AS OF (\d{4}-\d{2}-\d{2})/.exec(A), x={d:asof?asof[1]:d}; if(asof&&asof[1]!==d) x.r=d;
+    const mm=/^[A-Z]{3}XX$/.test(t);          // money market funds are the cash balance itself
+    if(!(mm&&q)){
+      if(i===0&&bal!=null) opening=cents(bal-a);
+      run+=a; if(bal!=null) check={bal,run};
+      const share=Math.abs(q)>0?Math.abs(a/q):0;
+      const add=o=>tx.push(Object.assign(x,o,{a}));
+      const plain=/^[A-Z][A-Z.]{0,6}$/.test(t), cxl=/CANCEL|CXL/.test(A);
+      if(plain&&!cxl&&q>0&&a<0&&/BOUGHT|REINVESTMENT/.test(A)) add({k:'buy',t,q,p:share});
+      else if(plain&&!cxl&&q<0&&a>0&&/SOLD|REDEMPTION|REDEEMED|IN LIEU/.test(A)) add({k:'sell',t,q:-q,p:share});
+      else if(plain&&!cxl&&q&&!a&&/SPLIT/.test(A)) add({k:'split',t,q});
+      else if(!t&&!q&&a&&/INTEREST|FEE\b|DIVIDEND|ADJUST/.test(A)) add({k:'inc'});
+      else if(!t&&!q&&a){ add({k:'dep'}); if(!/FUNDS TRANSFER|DIRECT DEP|DIRECT DEBIT|DEPOSIT|WIRE|CHECK|CONTRIB|TRANSFER|WITHDRAW|BILL PAY|DEBIT CARD/.test(A)) odd.push(`${d}: "${act.slice(0,60)}" (${signed(a)}) was counted as ${a>0?'a deposit':'a withdrawal'}`); }
+      else if(t&&!q&&a) add(plain?{k:'inc',t}:{k:'inc'});
+      else if(q||a){ if(a) add({k:'inc'}); odd.push(`${d}: "${act.slice(0,60)}" ${q?`(${fmt(q,3)} shares) `:''}wasn't applied to your shares`); }
+      if(plain&&ix.desc>=0&&!names[t]) names[t]=(r[ix.desc]||'').trim();
+    }
+  });
+  return {tx,odd,names,opening,check,n:list.length,from:list[0].d,to:list[list.length-1].d};
+}
+// turn transactions into holdings, sales and cash
+function replayTx(tx){
+  const hs={}, sold=[], odd=[]; let cash=0;
+  tx.map((x,i)=>({x,i})).sort((a,b)=>a.x.d<b.x.d?-1:a.x.d>b.x.d?1:a.i-b.i).forEach(({x})=>{
+    cash+=x.a; if(!x.t||x.k==='inc') return; const h=hs[x.t]=hs[x.t]||{t:x.t,lots:[]};
+    if(x.k==='buy') h.lots.push({d:x.d,q:x.q,p:x.p});
+    else if(x.k==='sell'){ const {cost,used,short}=takeLots(h,x.q); if(short>1e-6) odd.push(`${x.d}: sold ${fmt(x.q,3)} ${x.t} but the file only shows ${fmt(x.q-short,3)} bought, so the gain on it is too high`);
+      sold.push({t:x.t,d:x.d,q:x.q,p:x.p,cost,gain:x.q*x.p-cost,l:used}); }
+    else if(x.k==='split'){ const have=shares(h); if(have>0&&have+x.q>0){ const f=(have+x.q)/have; h.lots.forEach(l=>{l.q*=f;l.p/=f;}); sold.filter(s=>s.t===x.t).forEach(s=>s.l.forEach(l=>{l.q*=f;l.p/=f;})); } }
+  });
+  Object.values(hs).forEach(h=>h.lots.forEach(l=>{l.q=Math.round(l.q*1e6)/1e6;l.p=Math.round(l.p*1e6)/1e6;}));
+  return {hs,sold,odd,cash:cents(cash)};
+}
+let fidPlan=null;
+async function importFidelity(inp){
+  const f=inp.files[0]; if(!f) return; inp.value='';
+  try{ planFidelity(parseFidelity(await f.text())); }catch(e){ alert(e.message); }
+}
+function planFidelity(P){
+  let kept=[], tx=P.tx; const run=x=>x.r||x.d;
+  // A file that starts with money already in the account is only part of the history: join it to what was imported before.
+  if(P.opening!=null&&Math.abs(P.opening)>0.02){
+    kept=S.fid?S.fid.tx.filter(x=>run(x)<P.from):[]; const had=cents(kept.reduce((a,x)=>a+x.a,0));
+    if(!kept.length||Math.abs(had-P.opening)>0.02) throw new Error(`This file starts on ${P.from} with ${money(P.opening)} already in the account, so earlier history is missing. Download a longer date range, back to when you opened the account, and try again.`);
+    tx=kept.concat(P.tx);
+  }
+  const R=replayTx(tx), syms=new Set(tx.map(x=>x.t).filter(Boolean)), odd=P.odd.concat(R.odd);
+  if(P.opening==null) odd.push("The file doesn't show a starting cash balance, so check that it goes back to when you opened the account");
+  if(P.check&&P.opening!=null&&Math.abs(P.check.bal-P.check.run-P.opening)>0.02) odd.push(`Cash works out to ${money(P.check.run+P.opening)} but Fidelity shows ${money(P.check.bal)}`);
+  fidPlan={tx,R,syms,names:P.names};
+  const deps=tx.filter(x=>x.k==='dep'), net=deps.reduce((a,x)=>a+x.a,0), old=Object.fromEntries(S.holdings.map(h=>[h.t,shares(h)]));
+  const list=[...syms].filter(t=>old[t]||(R.hs[t]&&R.hs[t].lots.length)).sort(), others=S.holdings.filter(h=>!syms.has(h.t)).map(h=>h.t);
+  const chg=(a,b,f)=>Math.abs((a||0)-b)<0.0005?`<span class="muted">${f(b)}</span>`:`<span class="muted">${a==null?'—':f(a)}</span> → <b>${f(b)}</b>`;
+  modal(`<h2>Import from Fidelity</h2>
+    <p class="note">${P.n} transactions, ${P.from} to ${P.to}${kept.length?', added to your earlier import':''}. <b>${money(net)}</b> deposited in ${deps.filter(x=>x.a>0).length} deposits${deps.some(x=>x.a<0)?', after withdrawals':''}.</p>
+    <table style="min-width:0;margin:10px 0"><thead><tr><th>Symbol</th><th>Shares</th><th>Cost</th></tr></thead><tbody>
+    ${list.map(t=>{ const h=R.hs[t]||{lots:[]}, o=S.holdings.find(z=>z.t===t); return `<tr><td><b>${esc(t)}</b></td><td class="num">${chg(old[t],shares(h),n=>fmt(n,3))}</td><td class="num">${chg(o?cents(basis(o)):null,cents(basis(h)),money)}</td></tr>`; }).join('')}
+    <tr><td><b>Cash</b></td><td></td><td class="num">${chg(S.cash,R.cash,money)}</td></tr></tbody></table>
+    ${others.length?`<p class="note">Not in this file, left as they are: ${others.map(esc).join(', ')}.</p>`:''}
+    ${odd.length?`<div class="preview"><b>Please check</b><br>${odd.slice(0,8).map(esc).join('<br>')}${odd.length>8?`<br>and ${odd.length-8} more`:''}</div>`:''}
+    <p class="note">This replaces the purchases, sales and cash above. Alerts and projections stay the same.</p>
+    <div class="foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="commitFidelity()">Import</button></div>`);
+}
+function commitFidelity(){
+  const {tx,R,syms,names}=fidPlan;
+  try{ localStorage.setItem('ledger.preimport',JSON.stringify({holdings:S.holdings,cash:S.cash,sold:S.sold,fid:S.fid})); }catch(e){}
+  const keep=[]; for(const h of S.holdings){ if(!syms.has(h.t)) keep.push(h); else if(R.hs[h.t]&&R.hs[h.t].lots.length) keep.push(Object.assign({},h,{lots:R.hs[h.t].lots})); else delete Q[h.t]; }
+  for(const t in R.hs) if(R.hs[t].lots.length&&!keep.some(h=>h.t===t)) keep.push({t,name:names[t]||'',lots:R.hs[t].lots});
+  S.holdings=keep; S.cash=R.cash; S.sold=S.sold.filter(x=>!syms.has(x.t)).concat(R.sold).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  S.fid={tx,at:today()}; fidPlan=null; closeModal(); save(); refreshQuotes(); fetchHistory(false);
+}
+function undoFidelity(){
+  let b; try{ b=JSON.parse(localStorage.getItem('ledger.preimport')); }catch(e){} if(!b) return;
+  if(!confirm('Go back to your holdings, cash and sales from before the last import? Anything you entered since then is lost.')) return;
+  Object.assign(S,b); localStorage.removeItem('ledger.preimport'); save(); refreshQuotes();
+}
+function renderDeposits(){
+  const on=!!S.fid; $('#depCard').style.display=on?'':'none'; $('#fidUndo').style.display=localStorage.getItem('ledger.preimport')?'':'none';
+  if(!on){ $('#fidStatus').textContent=''; return; }
+  const last=S.fid.tx.reduce((m,x)=>x.d>m?x.d:m,''), T=totals(), flows=accountFlows(), net=flows.reduce((a,f)=>a+f.a,0), gain=T.total-net;
+  const r=T.total>0?xirr(flows.map(f=>({d:f.d,a:-f.a})).concat({d:today(),a:T.total})):null;
+  $('#fidStatus').textContent=`Last import ${S.fid.at}; latest transaction ${last}. Import again any time to catch up.`;
+  $('#depStats').innerHTML=`<div><div class="k">Deposited</div><div class="v num">${money(net)}</div><div class="s">${flows.some(f=>f.a<0)?'after withdrawals':flows.length?'since '+flows[0].d:''}</div></div>
+    <div><div class="k">Account now</div><div class="v num">${money(T.total)}</div><div class="s">holdings and cash</div></div>
+    <div><div class="k">Gain</div><div class="v num ${cls(gain)}">${signed(gain)}</div><div class="s num">${net>0?pct(gain/net*100)+' of deposits':''}</div></div>
+    <div><div class="k">Yearly rate</div><div class="v num ${r!=null?cls(r):''}">${r!=null?pct(r*100,1):'—'}</div><div class="s">counts when you deposited</div></div>`;
+  const diff=gain-T.gain; $('#depNote').textContent=Math.abs(diff)<1?'':`The total gain on the home screen is ${signed(T.gain)}. It compares what you hold with its cost, so it leaves out ${signed(diff)} of dividends, payouts and past sales.`;
+  const by={}; for(const f of flows){ const k=f.d.slice(0,7); (by[k]=by[k]||{n:0,a:0}); by[k].n++; by[k].a+=f.a; }
+  let sum=0; const rows=Object.keys(by).sort().map(k=>{ sum+=by[k].a; return `<tr><td>${new Date(k+'-15T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'})}</td><td class="num">${by[k].n}</td><td class="num">${money(by[k].a)}</td><td class="num">${money(sum)}</td></tr>`; }).reverse();
+  $('#depTbl').innerHTML=`<thead><tr><th>Month</th><th>Count</th><th>Amount</th><th>Running total</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  $('#depAll').innerHTML=`<tbody>${flows.slice().reverse().map(f=>`<tr><td>${esc(f.d)}</td><td class="num">${money(f.a)}</td></tr>`).join('')}</tbody>`;
+}
+
 /* ---- performance history: reconstructed from lots + daily closes, Plotly ---- */
 let hRange='ALL', plotlyReady=null;
 let IB={}; // intraday cache: key sym|tf|start -> {t:[],c:[],at}
 function loadPlotly(){ if(window.Plotly) return Promise.resolve(); if(plotlyReady) return plotlyReady;
   plotlyReady=new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src='https://cdn.plot.ly/plotly-2.35.2.min.js'; sc.onload=res; sc.onerror=()=>rej(new Error('Plotly failed to load')); document.head.appendChild(sc); }); return plotlyReady; }
 function tradingDays(from){ const set=new Set(); for(const x in HB) for(const d of HB[x].d) if(d>=from) set.add(d); return [...set].sort(); }
-function closeOn(sym,d){ const b=HB[sym]; if(!b||!b.d.length) return null; let lo=0,hi=b.d.length-1,ans=-1; while(lo<=hi){const m=(lo+hi)>>1; if(b.d[m]<=d){ans=m;lo=m+1;}else hi=m-1;} return ans<0?null:b.c[ans]; }
+// raw: the price actually quoted that day (funds drop by each payout); otherwise adjusted for payouts, for returns
+function closeOn(sym,d,raw){ const b=HB[sym]; if(!b||!b.d.length) return null; let lo=0,hi=b.d.length-1,ans=-1; while(lo<=hi){const m=(lo+hi)>>1; if(b.d[m]<=d){ans=m;lo=m+1;}else hi=m-1;} return ans<0?null:(raw&&b.r||b.c)[ans]; }
 function selectedSym(){ const v=($('#hSym')||{}).value||'__all'; return v==='__all'?null:v; }
 function buildHistory(only){
   const lots=[];
   for(const h of S.holdings) if(!only||h.t===only) for(const l of h.lots) lots.push({t:h.t,d:l.d,q:l.q,cost:l.q*l.p});
   const firstLot=lots.length?lots.map(l=>l.d).sort()[0]:today();
-  for(const x of S.sold) if(!only||x.t===only) lots.push({t:x.t,d:firstLot,q:x.q,cost:x.cost,soldOn:x.d,proceeds:x.q*x.p});
-  if(!lots.length) return null;
-  const start=lots.map(l=>l.d).sort()[0];
+  for(const x of S.sold) if(!only||x.t===only){
+    if(x.l) for(const l of x.l) lots.push({t:x.t,d:l.d,q:l.q,cost:l.q*l.p,soldOn:x.d});
+    else lots.push({t:x.t,d:firstLot,q:x.q,cost:x.cost,soldOn:x.d}); }
+  // with a Fidelity import, the whole-portfolio view is the account: holdings plus cash, against money deposited
+  const acct=!only&&S.fid?accountFlows():null, cashTx=acct?S.fid.tx.map(x=>({d:x.d,a:x.a})):[];
+  if(!lots.length&&!acct) return null;
+  const start=[...lots.map(l=>l.d),...(acct||[]).map(f=>f.d)].sort()[0]; if(!start) return null;
   const days=tradingDays(start); const td=today(); if(!days.includes(td)) days.push(td);
   const syms=[...new Set(lots.map(l=>l.t))];
   const bench=($('#hBenchSym').value||'VOO').trim().toUpperCase();
   const V=[],I=[],B=[],per={}; syms.forEach(t=>per[t]=[]);
-  let bShares=0,bLotIdx=0; const lotsByDate=lots.slice().sort((a,b)=>a.d<b.d?-1:1);
+  let bShares=0,bLotIdx=0; const lotsByDate=(acct?acct.map(f=>({d:f.d,cost:f.a})):lots.slice()).sort((a,b)=>a.d<b.d?-1:1);
   for(const d of days){
     let v=0,inv=0;
     for(const t of syms){ let sh=0; for(const l of lots) if(l.t===t&&l.d<=d&&!(l.soldOn&&l.soldOn<=d)) sh+=l.q;
-      const c=d===td&&Q[t]?Q[t].c:closeOn(t,d); const val=c!=null?sh*c:0; per[t].push(val); v+=val; }
-    for(const l of lots){ if(l.d<=d) inv+=l.cost; if(l.soldOn&&l.soldOn<=d) inv-=l.cost; }
+      const c=d===td&&Q[t]?Q[t].c:closeOn(t,d,true); const val=c!=null?sh*c:0; per[t].push(val); v+=val; }
+    if(acct){ for(const f of acct) if(f.d<=d) inv+=f.a; if(d===td) v+=S.cash; else for(const x of cashTx) if(x.d<=d) v+=x.a; }
+    else for(const l of lots){ if(l.d<=d) inv+=l.cost; if(l.soldOn&&l.soldOn<=d) inv-=l.cost; }
     while(bLotIdx<lotsByDate.length&&lotsByDate[bLotIdx].d<=d){ const l=lotsByDate[bLotIdx++]; const bc=closeOn(bench,l.d); if(bc) bShares+=l.cost/bc; }
-    for(const l of lots) if(l.soldOn===d){ const bc=closeOn(bench,d); if(bc) bShares-=l.cost/bc; }
+    if(!acct) for(const l of lots) if(l.soldOn===d){ const bc=closeOn(bench,d); if(bc) bShares-=l.cost/bc; }
     const bc=d===td&&Q[bench]?Q[bench].c:closeOn(bench,d);
     V.push(v); I.push(inv); B.push(bc!=null&&HB[bench]?bShares*bc:null);
   }
-  return {days,V,I,B,per,syms,buys:lots.filter(l=>!l.soldOn),bench,hasBench:!!HB[bench]};
+  return {days,V,I,B,per,syms,buys:lots.filter(l=>!l.soldOn),acct,bench,hasBench:!!HB[bench]};
 }
 function xirr(flows){ if(flows.length<2) return null; const t0=Date.parse(flows[0].d); const yrs=flows.map(f=>(Date.parse(f.d)-t0)/(365.25*864e5));
   const f=r=>flows.reduce((s,fl,i)=>s+fl.a/Math.pow(1+r,yrs[i]),0); let lo=-0.99,hi=10; if(f(lo)*f(hi)>0) return null;
@@ -1383,20 +1543,22 @@ async function renderHist(){
     traces.push({x:days,y:I,type:'scatter',mode:'lines',line:{width:0},hoverinfo:'skip',showlegend:false});
     traces.push({x:days,y:lossBot,type:'scatter',mode:'lines',line:{width:0},fill:'tonexty',fillcolor:'rgba(184,60,51,.15)',hoverinfo:'skip',showlegend:false});
     traces.push({x:days,y:V,type:'scatter',mode:'lines',name:only?only+' value':'Value',line:{color:'#2d3a8c',width:2},hovertemplate:'%{y:$,.0f}<extra>Value</extra>'});
-    traces.push({x:days,y:I,type:'scatter',mode:'lines',name:'Money in',line:{color:'#4e5b56',width:1.5,shape:'hv'},hovertemplate:'%{y:$,.0f}<extra>Money in</extra>'});
+    traces.push({x:days,y:I,type:'scatter',mode:'lines',name:Hd.acct?'Deposited':'Money in',line:{color:'#4e5b56',width:1.5,shape:'hv'},hovertemplate:'%{y:$,.0f}<extra>'+(Hd.acct?'Deposited':'Money in')+'</extra>'});
   }
-  if(showBench) traces.push({x:days,y:B,type:'scatter',mode:'lines',name:'Same buys in '+Hd.bench,line:{color:'#8a5a10',width:1.5,dash:'dash'},hovertemplate:'%{y:$,.0f}<extra>'+Hd.bench+'</extra>'});
+  if(showBench) traces.push({x:days,y:B,type:'scatter',mode:'lines',name:(Hd.acct?'Same deposits in ':'Same buys in ')+Hd.bench,line:{color:'#8a5a10',width:1.5,dash:'dash'},hovertemplate:'%{y:$,.0f}<extra>'+Hd.bench+'</extra>'});
   if(showBuys&&!stack){ const bx=[],by=[],bt=[]; for(const l of Hd.buys){ const i=days.indexOf(l.d); if(i>=0){bx.push(l.d);by.push(V[i]);bt.push(l.t+' '+money(l.cost));} }
     traces.push({x:bx,y:by,text:bt,type:'scatter',mode:'markers',name:'Buy',marker:{color:'#2d3a8c',size:mob?7:8,line:{color:'#fff',width:1.5}},hovertemplate:'%{text}<extra>Buy</extra>'}); }
   const layout=Object.assign({},base,{xaxis:Object.assign({},base.xaxis,{type:'date',rangeslider:{visible:!mob&&N>60,thickness:0.07}})});
   Plotly.react('perfChart',traces,layout,cfg);
   // stats
-  const v0=V[0],vN=V[N],i0v=I[0],iN=I[N]; const gainRange=(vN-iN)-(v0-i0v);
-  const flows=[]; for(const l of Hd.buys) if(l.d>=days[0]) flows.push({d:l.d,a:-l.cost}); for(const x of S.sold) if((!only||x.t===only)&&x.d>=days[0]) flows.push({d:x.d,a:x.q*x.p});
+  const v0=V[0],vN=V[N],i0v=I[0],iN=I[N]; const gain0=hRange==='ALL'?0:v0-i0v, gainRange=(vN-iN)-gain0;   // All counts from the first dollar in
+  const fromAll=d=>hRange==='ALL'?d>=days[0]:d>days[0];
+  const flows=[]; if(Hd.acct){ for(const f of Hd.acct) if(fromAll(f.d)) flows.push({d:f.d,a:-f.a}); }
+  else for(const l of Hd.buys) if(l.d>=days[0]) flows.push({d:l.d,a:-l.cost}); if(!Hd.acct) for(const x of S.sold) if((!only||x.t===only)&&x.d>=days[0]) flows.push({d:x.d,a:x.q*x.p});
   if(hRange!=='ALL'&&v0>0) flows.unshift({d:days[0],a:-v0}); flows.sort((a,b)=>a.d<b.d?-1:1); flows.push({d:td,a:vN});
   const r=xirr(flows); let best={v:-Infinity},worst={v:Infinity},peak=V[0],mdd=0; const dchg=[];
   for(let i=1;i<=N;i++){ const c=(V[i]-V[i-1])-(I[i]-I[i-1]); dchg.push({d:days[i],v:c}); if(c>best.v)best={v:c,d:days[i]}; if(c<worst.v)worst={v:c,d:days[i]}; peak=Math.max(peak,V[i]); if(peak>0) mdd=Math.max(mdd,(peak-V[i])/peak); }
-  const benchGain=showBench&&B[N]!=null&&B[0]!=null?(B[N]-iN)-(B[0]-i0v):null;
+  const benchGain=showBench&&B[N]!=null&&B[0]!=null?(B[N]-iN)-(hRange==='ALL'?0:B[0]-i0v):null;
   $('#hStats').innerHTML=`
     <div><div class="k">Gain${hRange==='ALL'?'':' in range'}</div><div class="v num ${cls(gainRange)}">${signed(gainRange,0)}</div><div class="s num">${iN?pct(gainRange/iN*100):''} of ${money(iN,0)} in</div></div>
     <div><div class="k">Annualized (XIRR)</div><div class="v num ${r!=null?cls(r):''}">${r!=null?pct(r*100,1):'—'}</div><div class="s">money-weighted</div></div>
@@ -1404,7 +1566,7 @@ async function renderHist(){
     <div><div class="k">Best day</div><div class="v num up">${best.d?signed(best.v,0):'—'}</div><div class="s">${best.d?fdate(best.d):''}</div></div>
     <div><div class="k">Worst day</div><div class="v num down">${worst.d?signed(worst.v,0):'—'}</div><div class="s">${worst.d?fdate(worst.d):''}</div></div>
     <div><div class="k">Max drawdown</div><div class="v num down">${mdd?'−'+fmt(mdd*100,1)+'%':'—'}</div><div class="s">peak to trough</div></div>`;
-  note.textContent=(S.sold.length?'Shares later sold are assumed bought at your first purchase date. ':'')+(only?'':'Value excludes cash; ')+'today uses live prices.';
+  note.textContent=(S.sold.some(x=>!x.l)?'Shares later sold are assumed bought at your first purchase date. ':'')+(only?'':Hd.acct?'Value is holdings plus cash, compared with what you deposited; ':'Value excludes cash; ')+'today uses live prices.';
   Plotly.react('dailyChart',[{x:dchg.map(x=>x.d),y:dchg.map(x=>x.v),type:'bar',marker:{color:dchg.map(x=>x.v>=0?'#177a46':'#b83c33')},hovertemplate:'%{y:$,.0f}<extra></extra>'}],
     Object.assign({},base,{showlegend:false,hovermode:'x',margin:{l:mob?48:60,r:12,t:4,b:30},xaxis:{type:'date',gridcolor:'#e6ebe9',rangebreaks:[{bounds:['sat','mon']}]},yaxis:Object.assign({},base.yaxis,{tickformat:'+,.0f'})}),cfg);
 }
@@ -1455,11 +1617,11 @@ async function fetchHistory(force){
       for(const x in (j.bars||{})) bars[x]=(bars[x]||[]).concat(j.bars[x]);
       page=j.next_page_token; if(!page) break;
     }
-    for(const x of syms){ const h=NAV[x]&&NAV[x].hist; if(h) bars[x]=h.d.map((d,i)=>({t:d,c:h.c[i]})).filter(k=>k.t>=start); }
+    for(const x of syms){ const h=NAV[x]&&NAV[x].hist; if(h) bars[x]=h.d.map((d,i)=>({t:d,c:h.c[i],r:h.r?h.r[i]:null})).filter(k=>k.t>=start); }
     const series={};
     for(const x of syms){
       const b=(bars[x]||[]).filter(k=>k.c>0);
-      HB[x]={d:b.map(k=>k.t.slice(0,10)),c:b.map(k=>k.c),at:Date.now()};
+      HB[x]={d:b.map(k=>k.t.slice(0,10)),c:b.map(k=>k.c),at:Date.now()}; if(b.length&&b[0].r) HB[x].r=b.map(k=>k.r);
       if(b.length<60){H[x]={cagr:null,vol:null,years:0,at:Date.now()};continue;}
       const rets=[]; for(let i=1;i<b.length;i++) rets.push(Math.log(b[i].c/b[i-1].c));
       const mean=rets.reduce((p,q)=>p+q,0)/rets.length, sd=Math.sqrt(rets.reduce((p,q)=>p+(q-mean)**2,0)/(rets.length-1));
@@ -1591,7 +1753,7 @@ const GH='https://api.github.com';
 function ghHeaders(){return {'Authorization':'Bearer '+S.cfg.gistToken,'Accept':'application/vnd.github+json','Content-Type':'application/json'};}
 function setSync(t,err){ $('#syncTxt').textContent=t; $('#syncTxt').className='sync'+(err?' err':''); $('#syncStatus').textContent=t; }
 function queueSync(){ if(!S.cfg.gistToken)return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>{ if(!pullDone&&S.cfg.gistId){queueSync();return;} syncPush(false); },2500); }
-function payload(){ const {holdings,cash,sold,alerts,log,plan,updatedAt}=S; const cfg={proj:S.cfg.proj,refresh:S.cfg.refresh,ntfy:S.cfg.ntfy||''}; return JSON.stringify({holdings,cash,sold,alerts,log,plan,updatedAt,cfg},null,1); }
+function payload(){ const {holdings,cash,sold,alerts,log,plan,fid,updatedAt}=S; const cfg={proj:S.cfg.proj,refresh:S.cfg.refresh,ntfy:S.cfg.ntfy||''}; return JSON.stringify({holdings,cash,sold,alerts,log,plan,fid,updatedAt,cfg},null,1); }
 async function syncPush(manual){
   if(!S.cfg.gistToken){ if(manual)setSync('Add a GitHub token first',true); return; }
   try{
@@ -1617,10 +1779,10 @@ async function syncPull(manual){
     const remote=JSON.parse(txt);
     const nf=j.files['navs.json'];
     if(nf){ try{ const nt=nf.truncated?await (await fetch(nf.raw_url)).text():nf.content; const nv=JSON.parse(nt);
-      for(const x in nv) if(!NAV[x]||NAV[x].d!==nv[x].d||NAV[x].c!==nv[x].c){ delete HB[x]; delete H[x]; delete M[x]; if(Q[x]&&Q[x].src==='nav') delete Q[x]; }
+      for(const x in nv) if(!NAV[x]||NAV[x].d!==nv[x].d||NAV[x].c!==nv[x].c||!((NAV[x].hist||{}).r)!==!((nv[x].hist||{}).r)){ delete HB[x]; delete H[x]; delete M[x]; if(Q[x]&&Q[x].src==='nav') delete Q[x]; }
       NAV=nv; localStorage.setItem('ledger.navs',JSON.stringify(NAV)); applyNavs(); }catch(e){} }
     if(manual||(remote.updatedAt||0)>(S.updatedAt||0)){
-      Object.assign(S,{holdings:remote.holdings||[],cash:remote.cash||0,sold:remote.sold||[],alerts:remote.alerts||[],log:remote.log||[],plan:Object.assign({contribs:[],assume:{}},remote.plan||{}),updatedAt:remote.updatedAt||0});
+      Object.assign(S,{holdings:remote.holdings||[],cash:remote.cash||0,sold:remote.sold||[],alerts:remote.alerts||[],log:remote.log||[],plan:Object.assign({contribs:[],assume:{}},remote.plan||{}),fid:'fid' in remote?remote.fid:S.fid,updatedAt:remote.updatedAt||0});
       if(remote.cfg){ if(remote.cfg.proj)S.cfg.proj=Object.assign({},S.cfg.proj,remote.cfg.proj); if(remote.cfg.refresh)S.cfg.refresh=remote.cfg.refresh; if(remote.cfg.ntfy&&!S.cfg.ntfy)S.cfg.ntfy=remote.cfg.ntfy; }
       localStorage.setItem(LS_KEY,JSON.stringify(S)); render(); refreshQuotes();
       setSync('Pulled '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
