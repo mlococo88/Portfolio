@@ -77,7 +77,7 @@ def yahoo(sym):
     return {"c": round(c[-1], 4), "d": days[-1],
             "pc": round(c[-2], 4) if len(c) > 1 else None, "ppc": round(c[-3], 4) if len(c) > 2 else None,
             "name": meta.get("longName") or meta.get("shortName") or "",
-            "hist": {"d": days, "c": [round(byday[d][1], 4) for d in days]},
+            "hist": {"d": days, "c": [round(byday[d][1], 4) for d in days], "r": [round(x, 4) for x in c]},   # c: payouts reinvested, r: as quoted
             "at": int(time.time())}
 
 
@@ -105,7 +105,7 @@ def run(gist=None, tok=None, gid=None):
     for s in funds:
         n = yahoo(s)
         if n:
-            navs[s] = n; changed = changed or (old.get(s) or {}).get("d") != n["d"] or (old.get(s) or {}).get("c") != n["c"]
+            navs[s] = n; changed = changed or (old.get(s) or {}).get("d") != n["d"] or (old.get(s) or {}).get("c") != n["c"] or "r" not in ((old.get(s) or {}).get("hist") or {})
             print(f"{s}: {n['c']} on {n['d']} (prev {n['pc']}) {n['name']}")
         elif s in old:
             navs[s] = old[s]; print(f"{s}: no data, keeping {old[s].get('d')}")
