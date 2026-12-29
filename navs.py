@@ -81,6 +81,14 @@ def yahoo(sym):
             "at": int(time.time())}
 
 
+def money_in(S):
+    """What the total gain is measured against, as in the app: net deposits once a Fidelity history is imported, else None (use cost)."""
+    tx = (S.get("fid") or {}).get("tx")
+    if not tx: return None
+    mine = {x.get("t") for x in tx}
+    return sum(x["a"] for x in tx if x["k"] == "dep") + sum(l["q"] * l["p"] for h in S.get("holdings", []) if h["t"] not in mine for l in h["lots"])
+
+
 def run(gist=None, tok=None, gid=None):
     tok = tok or os.environ.get("GIST_TOKEN"); gid = gid or os.environ.get("GIST_ID")
     if not tok or not gid: sys.exit("missing GIST_TOKEN / GIST_ID")

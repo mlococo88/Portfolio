@@ -583,7 +583,10 @@ function totals(){
   // the day change is stocks only; funds have their own once-a-day change, shown in their own section
   let inv=0,cost=0,day=0,priced=true,funds=0;
   for(const h of S.holdings){inv+=value(h);cost+=basis(h);if(isFund(h.t)){funds++;continue;}const q=Q[h.t];if(q)day+=q.d*shares(h);else priced=false;}
-  return {inv,cost,day,total:inv+S.cash,gain:inv-cost,priced,funds};
+  // with a Fidelity import, gain is measured against money deposited, so dividends, payouts and past sales count;
+  // without one, it's what you hold against its cost
+  const put=S.fid?accountFlows().reduce((a,f)=>a+f.a,0):cost, gain=S.fid?inv+S.cash-put:inv-cost;
+  return {inv,cost,put,day,total:inv+S.cash,gain,priced,funds};
 }
 
 /* ===================================================================
@@ -829,7 +832,7 @@ function extInfo(){
   if(!sessionDate) sessionDate=ls;
   return {pre,closed,sessionDate,funds,fundChg,fundPct:fundBase?fundChg/fundBase*100:0,fundPending,stockPct:stockBase?regChg/stockBase*100:0,
           sumChg:regChg+fundChg,sumPct:prior?(regChg+fundChg)/prior*100:0,extChg,extPct:base+S.cash?extChg/(base+S.cash)*100:0,regClose:base+S.cash,regChg,regPct:base+S.cash-regChg?regChg/(base+S.cash-regChg)*100:0,haveReg,
-          closeGain:base-T.cost,cost:T.cost,total:base+S.cash+extChg,gain:base-T.cost+extChg,   // close + extended-hours move, so the two panels always agree
+          closeGain:base-T.inv+T.gain,put:T.put,total:base+S.cash+extChg,gain:base-T.inv+T.gain+extChg,   // close + extended-hours move, so the two panels always agree
           haveAll,anyExt,rows};
 }
 function fmtWhen(unix){ const dt=new Date(unix*1000), sameDay=etParts(dt).d===today();
@@ -854,7 +857,7 @@ function renderExt(){
       </div>
       <p class="pfoot">Total gain at close <b class="num ${cls(x.closeGain)}">${signed(x.closeGain)}</b> · Cash <b class="num">${money(S.cash)}</b>${x.fundPending?' · fund prices '+pendingWhen():''}</p>`:`<div class="stats">
         <div><span>Session change</span><b class="num ${cls(x.regChg)}">${x.haveReg?signed(x.regChg)+' ('+pct(x.regPct)+')':'—'}</b></div>
-        <div><span>Total gain at close</span><b class="num ${cls(x.closeGain)}">${signed(x.closeGain)} (${pct(x.cost?x.closeGain/x.cost*100:0)})</b></div>
+        <div><span>Total gain at close</span><b class="num ${cls(x.closeGain)}">${signed(x.closeGain)} (${pct(x.put>0?x.closeGain/x.put*100:0)})</b></div>
         <div><span>Cash</span><b class="num">${money(S.cash)}</b></div>
       </div>`}
       <div class="syms">${x.rows.map(r=>`<span><b>${esc(r.t)}</b> <span class="num">${money(r.close)}</span></span>`).join('')}</div>
@@ -864,7 +867,7 @@ function renderExt(){
       <div class="big num">${money(x.total)}</div>
       <div class="stats">
         <div><span>${lbl} move</span><b class="num ${cls(x.extChg)}">${signed(x.extChg)} (${pct(x.extPct)})</b></div>
-        <div><span>Total gain now</span><b class="num ${cls(x.gain)}">${signed(x.gain)} (${pct(x.cost?x.gain/x.cost*100:0)})</b></div>
+        <div><span>Total gain now</span><b class="num ${cls(x.gain)}">${signed(x.gain)} (${pct(x.put>0?x.gain/x.put*100:0)})</b></div>
         <div><span>Since prior close</span><b class="num ${cls(x.extChg+x.regChg)}">${x.pre?signed(x.extChg)+' ('+pct(x.extPct)+')':x.haveReg?signed(x.extChg+x.regChg):'—'}</b></div>
       </div>
       <div class="syms">${x.rows.filter(r=>r.src!=='nav').map(r=>`<span title="${r.src==='nav'?'mutual fund NAV':(r.src==='quote'?'IEX bid/ask midpoint':r.src==='delayed'?'consolidated price, 15-minute delayed':'IEX last trade')+' at '+esc(r.when)}"><b>${esc(r.t)}</b> <span class="num">${money(r.c)}</span> <span class="num ${cls(r.chg)}">${signed(r.chg)} · ${pct(r.pct)}</span> <span class="muted">${r.src==='nav'?'NAV':esc(r.when)+(r.src==='quote'?' mid':r.src==='delayed'?' ·15m':'')}</span></span>`).join('')}</div>
@@ -882,7 +885,7 @@ function render(){
   $('#hTotal').textContent=money(T.total);
   $('#hDayLbl').textContent=T.funds?'Stocks today':'Today';
   const d=$('#hDay'); d.textContent=T.priced?`${signed(T.day)} (${pct(dayPct(T))})`:'—'; d.className='num '+cls(T.day);
-  const g=$('#hGain'); g.textContent=`${signed(T.gain)} (${pct(T.cost?T.gain/T.cost*100:0)})`; g.className='num '+cls(T.gain);
+  const g=$('#hGain'); g.textContent=`${signed(T.gain)} (${pct(T.put>0?T.gain/T.put*100:0)})`; g.className='num '+cls(T.gain);
   $('#hCash').textContent=money(S.cash);
   $('#mDot').className='dot '+st.k; $('#mText').textContent=st.txt;
   renderExt();
@@ -919,7 +922,7 @@ function renderHome(T){
   $('#homeAlloc').innerHTML=items.map((i,k)=>`<i style="width:${i.v/tot*100}%;background:${COLORS[(k)%COLORS.length]}" title="${i.n} ${fmt(i.v/tot*100,1)}%"></i>`).join('');
   const watching=S.alerts.filter(a=>a.t.startsWith('step')||!a.fired).length, fired=S.alerts.filter(a=>a.fired).length;
   const monthly=S.plan.contribs.reduce((a,c)=>a+c.amt*FREQ[c.freq].pm,0);
-  $('#homeFoot').innerHTML=`<span>${T.funds?'Stocks today':'Today'} <b class="num ${cls(T.day)}">${T.priced?signed(T.day):'—'}</b></span><span>Cost basis <b class="num">${money(T.cost,0)}</b></span>${monthly?`<span>Investing <b class="num">${money(monthly,0)}/mo</b></span>`:''}<span>Alerts <b>${watching} watching</b>${fired?` · ${fired} fired`:''}</span>${$('#lastUpd').textContent?`<span class="muted">${esc($('#lastUpd').textContent)}</span>`:''}`;
+  $('#homeFoot').innerHTML=`<span>${T.funds?'Stocks today':'Today'} <b class="num ${cls(T.day)}">${T.priced?signed(T.day):'—'}</b></span><span>${S.fid?'Deposited':'Cost basis'} <b class="num">${money(T.put,0)}</b></span>${monthly?`<span>Investing <b class="num">${money(monthly,0)}/mo</b></span>`:''}<span>Alerts <b>${watching} watching</b>${fired?` · ${fired} fired`:''}</span>${$('#lastUpd').textContent?`<span class="muted">${esc($('#lastUpd').textContent)}</span>`:''}`;
   const missing=!hasKey()||!S.cfg.gistToken; $('#homeSetup').style.display=missing&&!S.holdings.length?'':'none'; $('#homeSetupText').textContent=$('#setupText').textContent;
   document.body.classList.toggle('mobile',isMobile());
 }
@@ -951,7 +954,7 @@ function renderTable(T){
     </tr>`;
     if(openLots[h.t]) html+=`<tr class="lots"><td colspan="9">${lotsHTML(h)}</td></tr>`;
   }
-  html+=`<tr class="total"><td>Account total</td><td></td><td class="num ${cls(T.day)}">${T.priced?signed(T.day)+'<div class="sub">'+pct(dayPct(T))+(T.funds?' · stocks':'')+'</div>':'—'}</td><td class="num ${cls(T.gain)}">${signed(T.gain)}<div class="sub">${pct(T.cost?T.gain/T.cost*100:0)}</div></td><td class="num">${money(T.total)}</td><td colspan="4"></td></tr></tbody>`;
+  html+=`<tr class="total"><td>Account total</td><td></td><td class="num ${cls(T.day)}">${T.priced?signed(T.day)+'<div class="sub">'+pct(dayPct(T))+(T.funds?' · stocks':'')+'</div>':'—'}</td><td class="num ${cls(T.gain)}">${signed(T.gain)}<div class="sub">${pct(T.put>0?T.gain/T.put*100:0)}</div></td><td class="num">${money(T.total)}</td><td colspan="4"></td></tr></tbody>`;
   tb.innerHTML=html;
 }
 function lotsHTML(h){
@@ -1068,7 +1071,7 @@ async function commitTrade(side,t){
   } else {
     h=S.holdings.find(x=>x.t===t); if(qy>shares(h)+1e-9) return alert('You only hold '+fmt(shares(h),3)+' shares.');
     const {cost,used}=takeLots(h,qy);
-    S.sold.push({t,d,q:qy,p:px,cost,gain:qy*px-cost,l:used}); addTx({d,k:'sell',t,q:qy,p:px,a:qy*px},useCash);
+    S.sold.push({t,d,q:qy,p:px,cost,gain:qy*px-cost,l:used}); addTx({d,k:'sell',t,q:qy,p:px,a:qy*px},useCash,cost);
     if(useCash) S.cash=Math.round((S.cash+qy*px)*100)/100;
     if(!h.lots.length){ S.holdings=S.holdings.filter(x=>x!==h); delete Q[t]; }
   }
@@ -1278,7 +1281,16 @@ function takeLots(h,qty){
 }
 const cents=n=>Math.round(n*100)/100;
 // keep trades typed in by hand in step with the imported history
-function addTx(x,cash){ if(!S.fid) return; x.a=cents(x.a); S.fid.tx.push(x); if(!cash) S.fid.tx.push({d:x.d,k:'dep',a:-x.a}); }
+function addTx(x,cash,cost){
+  if(!S.fid) return; x.a=cents(x.a); const T=S.fid.tx, h=x.t&&S.holdings.find(z=>z.t===x.t);
+  // positions outside the imported account already count as money in at cost (accountFlows), so only move that cost to or from cash
+  if(x.t&&!T.some(z=>z.t===x.t)&&(x.k==='sell'||h.lots.length>1)){
+    if(x.k==='buy'){ if(cash) T.push({d:x.d,k:'dep',a:x.a}); }
+    else { T.push({d:x.d,k:'dep',a:cents(cost)},{d:x.d,k:'inc',a:cents(x.a-cents(cost))}); if(!cash) T.push({d:x.d,k:'dep',a:-x.a}); }
+    return;
+  }
+  T.push(x); if(!cash) T.push({d:x.d,k:'dep',a:-x.a});
+}
 // deposits (+) and withdrawals (−); positions that aren't in the imported account count as money put in when bought
 function accountFlows(){
   const mine=new Set(S.fid.tx.map(x=>x.t).filter(Boolean)), f=S.fid.tx.filter(x=>x.k==='dep').map(x=>({d:x.d,a:x.a}));
@@ -1390,14 +1402,14 @@ function undoFidelity(){
 function renderDeposits(){
   const on=!!S.fid; $('#depCard').style.display=on?'':'none'; $('#fidUndo').style.display=localStorage.getItem('ledger.preimport')?'':'none';
   if(!on){ $('#fidStatus').textContent=''; return; }
-  const last=S.fid.tx.reduce((m,x)=>x.d>m?x.d:m,''), T=totals(), flows=accountFlows(), net=flows.reduce((a,f)=>a+f.a,0), gain=T.total-net;
+  const last=S.fid.tx.reduce((m,x)=>x.d>m?x.d:m,''), T=totals(), flows=accountFlows(), net=flows.reduce((a,f)=>a+f.a,0), gain=T.gain;
   const r=T.total>0?xirr(flows.map(f=>({d:f.d,a:-f.a})).concat({d:today(),a:T.total})):null;
   $('#fidStatus').textContent=`Last import ${S.fid.at}; latest transaction ${last}. Import again any time to catch up.`;
   $('#depStats').innerHTML=`<div><div class="k">Deposited</div><div class="v num">${money(net)}</div><div class="s">${flows.some(f=>f.a<0)?'after withdrawals':flows.length?'since '+flows[0].d:''}</div></div>
     <div><div class="k">Account now</div><div class="v num">${money(T.total)}</div><div class="s">holdings and cash</div></div>
     <div><div class="k">Gain</div><div class="v num ${cls(gain)}">${signed(gain)}</div><div class="s num">${net>0?pct(gain/net*100)+' of deposits':''}</div></div>
     <div><div class="k">Yearly rate</div><div class="v num ${r!=null?cls(r):''}">${r!=null?pct(r*100,1):'—'}</div><div class="s">counts when you deposited</div></div>`;
-  const diff=gain-T.gain; $('#depNote').textContent=Math.abs(diff)<1?'':`The total gain on the home screen is ${signed(T.gain)}. It compares what you hold with its cost, so it leaves out ${signed(diff)} of dividends, payouts and past sales.`;
+  const diff=gain-(T.inv-T.cost); $('#depNote').textContent=Math.abs(diff)<1?'':`This is the same total gain as on the home screen. It includes ${signed(diff)} of dividends, payouts and past sales, so it won't equal the gains on your individual holdings added together.`;
   const by={}; for(const f of flows){ const k=f.d.slice(0,7); (by[k]=by[k]||{n:0,a:0}); by[k].n++; by[k].a+=f.a; }
   let sum=0; const rows=Object.keys(by).sort().map(k=>{ sum+=by[k].a; return `<tr><td>${new Date(k+'-15T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'})}</td><td class="num">${by[k].n}</td><td class="num">${money(by[k].a)}</td><td class="num">${money(sum)}</td></tr>`; }).reverse();
   $('#depTbl').innerHTML=`<thead><tr><th>Month</th><th>Count</th><th>Amount</th><th>Running total</th></tr></thead><tbody>${rows.join('')}</tbody>`;

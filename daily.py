@@ -17,6 +17,8 @@ import json, os, re, sys, urllib.request, urllib.error
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import navs
+
 ET = ZoneInfo("America/New_York")
 GH = "https://api.github.com"
 HOLIDAYS = {"2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25",
@@ -155,6 +157,7 @@ rows.sort(key=lambda r: r["fund"] is not None)   # stocks first, then funds
 # the day change is stocks only, as in the app; funds have their own once-a-day change
 inv = sum(r["value"] for r in rows); cost = sum(r["basis"] for r in rows); day = sum(r["day"] for r in rows if not r["fund"])
 total = inv + cash; prev_total = total - day
+put = navs.money_in(S); gain = inv - cost if put is None else total - put; put = cost if put is None else put
 ah_total = sum((r["ah"] if r["ah"] else r["close"]) * r["sh"] for r in rows) + cash
 
 # week / month to date from the app's own value log
@@ -172,7 +175,7 @@ sold_today = [x for x in S.get("sold", []) if x.get("d") == today]
 facts = {
     "date": rday.strftime("%A, %B %-d"),
     "account_total": money(total), "day_change": signed(day), "day_pct": pct(day / prev_total * 100 if prev_total else 0),
-    "total_gain": signed(inv - cost), "total_gain_pct": pct((inv - cost) / cost * 100 if cost else 0), "cash": money(cash),
+    "total_gain": signed(gain), "total_gain_pct": pct(gain / put * 100 if put > 0 else 0), "cash": money(cash),
     "week_to_date": signed(total - v_wk) if v_wk else None, "month_to_date": signed(total - v_mo) if v_mo else None,
     "holdings": [{"symbol": r["t"], "name": r["name"], "close": money(r["close"]), "day_change": signed(r["chg"]) + " (" + pct(r["pct"]) + ")",
                   "position_day_change": signed(r["day"]), "position_value": money(r["value"]), "weight": f"{r['value'] / total * 100:.0f}%",
